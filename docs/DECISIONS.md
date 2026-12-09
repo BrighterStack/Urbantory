@@ -106,3 +106,13 @@ Not built yet:
 - Late orders, deliveries with no invoice after 2 days, areas not counted yesterday, and items below minimum are worked out when someone opens the site's home or Alerts screen (`app.raise_due_alerts`). No scheduler is needed yet. Each is raised once and closes itself when fixed. When alerts are sent to BUN OS, the same function should be run on a timer so texts go out even if nobody opens the app.
 - "Below par" alerts use the item's minimum (or par if no minimum is set), and only for items that have been counted, so an uncounted catalog does not flood the list.
 - Missed count means "not counted yesterday" until the real count times are known (open question for Jack).
+
+## 2026-12-09 — Smaller rules filled in
+
+- **Price alert %:** set per site on the Manage screen (10% if left empty); an item can have its own, which wins.
+- **Site settings screen:** an admin sets order approval and invoice posting (auto-post clean / approve all / approve above an amount) on Manage.
+- **Cheapest supplier:** the item screen compares suppliers per count unit (per lb for weight-priced), never per case.
+- **Unmatched invoice lines:** the closest existing products are suggested, including the same product bought from another supplier. Suggestions only; nothing is matched or created without a person.
+- **Recount:** when a count is higher than is possible (last count + deliveries, over 10% and at least 1 over), the phone asks once to count that item again before saving. No signal means no question, so a count is never held up; the database still raises the count-gap alert. The 10% is a placeholder until Jack gives the real threshold.
+- **Change history:** managers and admins see who changed what and when (Manage → Change history), latest 200, filter by kind.
+- **Not built, waiting on answers:** weekly full count (needs the count day), photo + note after a failed recount (revisit with Izzy).

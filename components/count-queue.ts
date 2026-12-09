@@ -9,6 +9,8 @@ export type QueuedCount = {
   areaName: string;
   savedAt: string;
   entries: { itemId: string; qty: Record<string, number> }[];
+  /** Items the counter was asked to count again before sending. */
+  recounted?: string[];
 };
 
 const KEY = "counts-waiting-v1";
@@ -44,7 +46,7 @@ export function sendQueue(): Promise<SendResult> {
         const res = await fetch(`/sites/${count.locationId}/count/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ areaId: count.areaId, clientId: count.clientId, entries: count.entries }),
+          body: JSON.stringify({ areaId: count.areaId, clientId: count.clientId, entries: count.entries, recounted: count.recounted ?? [] }),
         });
         // Only the server's own "saved" answer counts. If the sign-in has run out the phone is
         // sent to the sign-in page instead, which must not be mistaken for success.

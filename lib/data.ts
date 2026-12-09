@@ -273,6 +273,7 @@ export type ItemDetail = {
   category: string | null;
   par: number | null;
   min: number | null;
+  priceJumpPct: number | null;
   isCatchWeight: boolean;
   requiresTemperature: boolean;
   reviewed: boolean;
@@ -287,13 +288,32 @@ const SUPPLIER_ITEM_COLUMNS = `si.id, si.supplier_id as "supplierId", sp.name as
   si.units_per_pack::float8 as "unitsPerPack", si.priced_by::text as "pricedBy", si.last_price::float8 as "lastPrice", si.active`;
 const SUPPLIER_ITEM_FROM = `from supplier_item si join supplier sp on sp.id = si.supplier_id join item it on it.id = si.item_id`;
 
+export type PriceComparison = { id: string; supplierName: string; description: string; perUnit: number; cheapest: boolean };
+
+/**
+ * What each supplier charges for ONE count unit of the item (not per case, so different pack
+ * sizes compare fairly; items sold by weight are already priced per lb). Cheapest first.
+ */
+export function comparePrices(supplierItems: SupplierItem[]): PriceComparison[] {
+  const priced = supplierItems
+    .filter((s) => s.active && s.lastPrice != null && s.lastPrice > 0 && s.unitsPerPack > 0)
+    .map((s) => ({
+      id: s.id,
+      supplierName: s.supplierName,
+      description: s.description,
+      perUnit: s.pricedBy === "weight" ? s.lastPrice! : s.lastPrice! / s.unitsPerPack,
+    }))
+    .sort((a, b) => a.perUnit - b.perUnit);
+  return priced.map((p, i) => ({ ...p, cheapest: i === 0 && priced.length > 1 && p.perUnit < priced[1].perUnit }));
+}
+
 export async function getItem(q: Queryable, locationId: string, id: string): Promise<ItemDetail | null> {
   if (!isUuid(id)) return null;
   const item = (
     await rows<Omit<ItemDetail, "units" | "areaIds" | "supplierItems">>(
       q,
       `select i.id, i.name, i.cost_group::text as "costGroup", i.category, i.par::float8 as par, i.min::float8 as min,
-              i.is_catch_weight as "isCatchWeight", i.requires_temperature as "requiresTemperature", i.reviewed, i.active
+              i.price_jump_pct::float8 as "priceJumpPct", i.is_catch_weight as "isCatchWeight", i.requires_temperature as "requiresTemperature", i.reviewed, i.active
        from item i where i.location_id = $1 and i.id = $2`,
       [locationId, id],
     )
@@ -329,6 +349,8 @@ export type ItemInput = {
   category?: string | null;
   par?: number | null;
   min?: number | null;
+  /** Flag a price move bigger than this % for this item. Empty uses the site's setting. */
+  priceJumpPct?: number | null;
   isCatchWeight?: boolean;
   requiresTemperature?: boolean;
   reviewed?: boolean;
@@ -349,6 +371,9 @@ export async function saveItem(q: Queryable, locationId: string, input: ItemInpu
   units[0].factor = 1;
   if (units.some((u) => !(u.factor > 0))) throw new UserError("Each extra unit needs how many base units it holds.");
   if (!input.areaIds.every(isUuid)) throw new UserError("Storage area not found.");
+  if (input.priceJumpPct != null && !(input.priceJumpPct > 0 && input.priceJumpPct <= 500)) {
+    throw new UserError("The price alert % must be between 1 and 500.");
+  }
 
   const values = [
     locationId,
@@ -361,19 +386,20 @@ export async function saveItem(q: Queryable, locationId: string, input: ItemInpu
     input.requiresTemperature ?? false,
     input.reviewed ?? false,
     input.active ?? true,
+    input.priceJumpPct ?? null,
   ];
   const saved = input.id
     ? await rows<{ id: string }>(
         q,
         `update item set name = $2, cost_group = $3::public.cost_group, category = $4, par = $5, min = $6,
-                is_catch_weight = $7, requires_temperature = $8, reviewed = $9, active = $10
-         where location_id = $1 and id = $11 returning id`,
+                is_catch_weight = $7, requires_temperature = $8, reviewed = $9, active = $10, price_jump_pct = $11
+         where location_id = $1 and id = $12 returning id`,
         [...values, input.id],
       )
     : await rows<{ id: string }>(
         q,
-        `insert into item (location_id, name, cost_group, category, par, min, is_catch_weight, requires_temperature, reviewed, active)
-         values ($1, $2, $3::public.cost_group, $4, $5, $6, $7, $8, $9, $10) returning id`,
+        `insert into item (location_id, name, cost_group, category, par, min, is_catch_weight, requires_temperature, reviewed, active, price_jump_pct)
+         values ($1, $2, $3::public.cost_group, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
         values,
       );
   const id = saved[0]?.id;
@@ -508,6 +534,58 @@ export function getCountSheet(q: Queryable, locationId: string, areaId: string):
 }
 
 export type CountEntry = { itemId: string; qty: Record<string, number> };
+export type CountGap = { itemId: string; name: string; counted: number; expected: number; unit: string };
+
+/**
+ * Before a count is saved: which amounts are higher than is possible (last count + deliveries
+ * since)? The phone asks the counter to count those again. Same rule as the database's own check,
+ * which still raises an alert if the recount is also off.
+ */
+export async function findCountGaps(q: Queryable, locationId: string, areaId: string, entries: CountEntry[]): Promise<CountGap[]> {
+  if (!isUuid(areaId)) return [];
+  const sheet = await getCountSheet(q, locationId, areaId);
+  const counted = new Map<string, number>();
+  for (const e of entries) {
+    const item = sheet.find((i) => i.id === e.itemId);
+    if (!item) continue;
+    let base = 0;
+    let any = false;
+    for (const u of item.units) {
+      const n = e.qty[u.unit];
+      if (typeof n === "number" && Number.isFinite(n) && n >= 0) {
+        base += n * u.factor;
+        any = true;
+      }
+    }
+    if (any) counted.set(item.id, base);
+  }
+  if (counted.size === 0) return [];
+  const expected = await rows<{ itemId: string; expected: number }>(
+    q,
+    `select i.id as "itemId", (prev.qty_base + coalesce((
+              select sum(rl.qty_received * si.units_per_pack) from receipt_line rl
+              join receipt r on r.id = rl.receipt_id and r.received_at > prev.submitted_at
+              join supplier_item si on si.id = rl.supplier_item_id and si.item_id = i.id
+              where rl.problem is distinct from 'refused'), 0))::float8 as expected
+     from item i
+     cross join lateral (
+       select l.qty_base, c.submitted_at from stock_count_line l
+       join stock_count c on c.id = l.stock_count_id and c.status in ('submitted', 'locked') and c.submitted_at is not null
+       where l.item_id = i.id and l.storage_area_id = $2 order by c.submitted_at desc limit 1) prev
+     where i.location_id = $1 and i.id = any($3::uuid[]) and not i.is_catch_weight
+       and (select count(*) from item_storage s where s.item_id = i.id) = 1`,
+    [locationId, areaId, [...counted.keys()]],
+  );
+  const gaps: CountGap[] = [];
+  for (const row of expected) {
+    const got = counted.get(row.itemId)!;
+    if (got > row.expected * 1.1 && got - row.expected >= 1) {
+      const item = sheet.find((i) => i.id === row.itemId)!;
+      gaps.push({ itemId: row.itemId, name: item.name, counted: got, expected: Math.round(row.expected * 100) / 100, unit: item.units.at(-1)?.unit ?? "" });
+    }
+  }
+  return gaps;
+}
 
 /**
  * Save a finished count of one area. clientId comes from the phone, so the same count sent twice
@@ -516,7 +594,7 @@ export type CountEntry = { itemId: string; qty: Record<string, number> };
 export async function submitCount(
   q: Queryable,
   locationId: string,
-  input: { areaId: string; userId: string; clientId: string; entries: CountEntry[] },
+  input: { areaId: string; userId: string; clientId: string; entries: CountEntry[]; recounted?: string[] },
 ): Promise<{ id: string; lines: number }> {
   if (!isUuid(input.areaId) || !isUuid(input.clientId)) throw new UserError("That count could not be saved.");
   const existing = await rows<{ id: string; lines: number }>(
@@ -557,9 +635,9 @@ export async function submitCount(
   )[0];
   for (const line of lines) {
     await q.query(
-      `insert into stock_count_line (location_id, stock_count_id, item_id, storage_area_id, qty_by_unit, qty_base)
-       values ($1, $2, $3, $4, $5::jsonb, $6)`,
-      [locationId, count.id, line.itemId, input.areaId, JSON.stringify(line.qty), line.base],
+      `insert into stock_count_line (location_id, stock_count_id, item_id, storage_area_id, qty_by_unit, qty_base, recounted)
+       values ($1, $2, $3, $4, $5::jsonb, $6, $7)`,
+      [locationId, count.id, line.itemId, input.areaId, JSON.stringify(line.qty), line.base, (input.recounted ?? []).includes(line.itemId)],
     );
   }
   return { id: count.id, lines: lines.length };

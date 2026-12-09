@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   closeMonth,
+  comparePrices,
+  findCountGaps,
+  getItem,
+  saveSupplier,
   getReceipt,
   getReceiptPhoto,
   submitReceipt,
@@ -12,7 +16,7 @@ import {
   saveSupplierItem,
   submitCount,
 } from "@/lib/data";
-import { withUser, type Queryable } from "@/lib/db";
+import { getSiteSettings, listChanges, saveSiteSettings, withUser, type Queryable } from "@/lib/db";
 import { listAlerts, raiseDueAlerts } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
@@ -207,5 +211,44 @@ describe("alerts that depend on the clock or on stock", () => {
     await addCount(0);
     await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
     expect(await mine("missed_count")).toHaveLength(0);
+  });
+});
+
+describe("smaller rules", () => {
+  it("compares suppliers per count unit, not per case", async () => {
+    const other = (await as(ids.buyerA, (q) => saveSupplier(q, ids.siteA, { name: "Second Bakery", active: true })))!;
+    // 24 for $10 (0.4167 each) beats 12 for $6 (0.50 each), although the case costs more.
+    await as(ids.buyerA, (q) => saveSupplierItem(q, ids.siteA, { itemId: item, supplierId: other, code: "R24", description: "Rolls 24ct", unitsPerPack: 24, pricedBy: "pack", price: 10 }));
+    const detail = (await as(ids.buyerA, (q) => getItem(q, ids.siteA, item)))!;
+    const prices = comparePrices(detail.supplierItems);
+    expect(prices.map((p) => [p.supplierName, Math.round(p.perUnit * 100) / 100, p.cheapest])).toEqual([
+      ["Second Bakery", 0.42, true],
+      ["Test Bakery", 0.5, false],
+    ]);
+  });
+
+  it("asks for a recount only when the amount is higher than possible", async () => {
+    const last = (await conn.query(`select l.qty_base::float8 as q from stock_count_line l join stock_count c on c.id = l.stock_count_id
+                                    where l.item_id = $1 order by c.submitted_at desc limit 1`, [item])).rows[0].q as number;
+    const check = (each: number) => as(ids.counterA, (q) => findCountGaps(q, ids.siteA, ids.areaA, [{ itemId: item, qty: { each } }]));
+    expect(await check(last)).toEqual([]);
+    expect(await check(last - 5)).toEqual([]);
+    const gaps = await check(last * 3 + 50);
+    expect(gaps).toMatchObject([{ itemId: item, name: "Gap Test Rolls", unit: "each" }]);
+    expect(await as(ids.buyerB, (q) => findCountGaps(q, ids.siteA, ids.areaA, [{ itemId: item, qty: { each: 9999 } }]))).toEqual([]);
+  });
+
+  it("site settings: only an admin can change them, and the change is in the history for managers only", async () => {
+    const wanted = { orderApproval: "manager", invoicePosting: "approve_above_amount", invoiceApprovalThreshold: 500, priceJumpPct: 7.5 } as const;
+    expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(false);
+    await conn.query(`insert into user_role (location_id, user_id, role) values ($1, $2, 'admin')`, [ids.siteA, ids.managerA]);
+    expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(true);
+    expect(await as(ids.managerA, (q) => getSiteSettings(q, ids.siteA))).toEqual(wanted);
+
+    const seen = await as(ids.managerA, (q) => listChanges(q, ids.siteA, "location"));
+    expect(seen[0]).toMatchObject({ table: "location", action: "update", changedBy: ids.managerA });
+    expect(seen[0].newRow?.price_jump_pct).toBe(7.5);
+    expect(await as(ids.counterA, (q) => listChanges(q, ids.siteA))).toEqual([]);
+    expect(await as(ids.buyerB, (q) => listChanges(q, ids.siteA))).toEqual([]);
   });
 });

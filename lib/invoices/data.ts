@@ -15,6 +15,7 @@ import {
   totalsCheck,
   type LineType,
   type PostingMode,
+  closestProducts,
 } from "./rules";
 
 // Invoices: stored as read, then checked by the rules in rules.ts every time anything changes.
@@ -113,6 +114,8 @@ type LineRow = {
 };
 
 type Product = {
+  /** This item's own price alert %, if it has one. */
+  jumpPct: number | null;
   id: string;
   itemId: string;
   code: string | null;
@@ -130,7 +133,7 @@ function productsOf(q: Queryable, locationId: string, supplierId: string): Promi
     q,
     `select si.id, si.item_id as "itemId", si.supplier_code as code, si.description, si.pack_description as "packDescription",
             si.units_per_pack::float8 as "unitsPerPack", si.priced_by::text as "pricedBy", si.last_price::float8 as "lastPrice",
-            it.is_catch_weight as "isCatchWeight",
+            it.is_catch_weight as "isCatchWeight", it.price_jump_pct::float8 as "jumpPct",
             coalesce((select json_agg(json_build_object('unit', u.unit, 'factor', u.to_base_factor::float8) order by u.position)
                       from item_unit u where u.item_id = it.id), '[]'::json) as "itemUnits"
      from supplier_item si join item it on it.id = si.item_id
@@ -277,7 +280,7 @@ export async function checkInvoice(
         else {
           // Step 8: price check against the last price paid.
           const price = comparablePrice({ ...product, unit: l.unit, unitPrice: l.unitPrice, lineTotal: l.lineTotal, convertedQty });
-          const jump = priceJump(price, product.lastPrice, site.jumpPct);
+          const jump = priceJump(price, product.lastPrice, product.jumpPct ?? site.jumpPct);
           pct = jump.pct;
           priceFlagged = jump.flagged;
           // Step 9: billed vs received.
@@ -589,6 +592,8 @@ export type InvoiceLineView = {
   priceChangePct: number | null;
   threeWay: string | null;
   creditQty: number | null;
+  /** For a line nothing matched: existing products that look alike. sameSupplier ones can be chosen for the line. */
+  suggestions: { supplierItemId: string; itemId: string; label: string; sameSupplier: boolean }[];
 };
 
 export type InvoiceDetail = InvoiceListRow & {
@@ -620,7 +625,7 @@ export async function getInvoice(q: Queryable, locationId: string, invoiceId: st
   )[0];
   if (!head) return null;
 
-  const lines = await rows<InvoiceLineView>(
+  const lines = await rows<Omit<InvoiceLineView, "suggestions">>(
     q,
     `select il.id, il.line_number as "lineNumber", il.line_type::text as "lineType", il.raw_code as code, il.raw_description as description,
             il.pack_read as pack, il.qty::float8 as qty, il.unit, il.unit_price::float8 as "unitPrice", il.line_total::float8 as "lineTotal",
@@ -644,10 +649,33 @@ export async function getInvoice(q: Queryable, locationId: string, invoiceId: st
       )
     : [];
   const receipts = head.supplierId ? await listReceiptCandidates(q, locationId, head.supplierId, invoiceId, null) : [];
+  // Step 6, new items: suggest the closest existing products first, including the same product from another supplier.
+  const unmatched = lines.some((l) => l.lineType === "item" && !l.supplierItemId);
+  const catalog = unmatched
+    ? await rows<{ id: string; itemId: string; supplierId: string; supplierName: string; description: string; itemName: string }>(
+        q,
+        `select si.id, si.item_id as "itemId", si.supplier_id as "supplierId", sp.name as "supplierName", si.description, it.name as "itemName"
+         from supplier_item si join item it on it.id = si.item_id and it.active join supplier sp on sp.id = si.supplier_id
+         where si.location_id = $1 and si.active`,
+        [locationId],
+      )
+    : [];
+  const withSuggestions: InvoiceLineView[] = lines.map((l) => ({
+    ...l,
+    suggestions:
+      l.lineType === "item" && !l.supplierItemId
+        ? closestProducts(l.description, catalog).map((c) => ({
+            supplierItemId: c.id,
+            itemId: c.itemId,
+            sameSupplier: c.supplierId === head.supplierId,
+            label: c.supplierId === head.supplierId ? `${c.itemName} — ${c.description}` : `${c.itemName} (bought from ${c.supplierName})`,
+          }))
+        : [],
+  }));
   return {
     ...head,
     flagCount: lines.filter((l) => l.priceFlagged || l.threeWay === "billed_not_received" || l.threeWay === "billed_more_than_received").length,
-    lines,
+    lines: withSuggestions,
     products,
     receipts,
   };

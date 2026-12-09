@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth/session";
-import { ROLES, asUser, getSite, listSiteRoles, type SiteRole } from "@/lib/db";
-import { grantRoleAction, renameSiteAction, revokeRoleAction } from "./actions";
+import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, type SiteRole } from "@/lib/db";
+import { grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction } from "./actions";
 
 const ROLE_HELP: Record<string, string> = {
   counter: "counts stock",
@@ -36,10 +36,10 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
   const data = await asUser(user.id, async (q) => {
     const site = await getSite(q, locationId);
     if (!site) return null;
-    return { site, roles: site.isAdmin ? await listSiteRoles(q, locationId) : [] };
+    return { site, roles: site.isAdmin ? await listSiteRoles(q, locationId) : [], settings: site.isAdmin ? await getSiteSettings(q, locationId) : null };
   });
   if (!data) notFound();
-  const { site, roles } = data;
+  const { site, roles, settings } = data;
 
   const people = new Map<string, SiteRole[]>();
   for (const r of roles) {
@@ -54,6 +54,9 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
           ← {site.name}
         </Link>
         <h1 className="text-2xl font-semibold">Manage</h1>
+        <Link href={`/sites/${site.locationId}/manage/history`} className="text-sm underline">
+          Change history: who changed what, and when
+        </Link>
       </header>
 
       {ok ? (
@@ -143,6 +146,39 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                 Save names
               </button>
             </form>
+            {settings ? (
+              <form action={saveSettingsAction} className={`${cardClass} flex flex-col gap-3`}>
+                <input type="hidden" name="locationId" value={site.locationId} />
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Orders
+                  <select name="orderApproval" defaultValue={settings.orderApproval} className={inputClass}>
+                    <option value="none">Buyers send orders themselves</option>
+                    <option value="manager">A manager approves each order first</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Invoices
+                  <select name="invoicePosting" defaultValue={settings.invoicePosting} className={inputClass}>
+                    <option value="auto_post_clean">Post by themselves when every check passes</option>
+                    <option value="approve_all">A manager approves every invoice</option>
+                    <option value="approve_above_amount">A manager approves invoices above an amount</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  That amount ($)
+                  <input name="invoiceApprovalThreshold" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={settings.invoiceApprovalThreshold ?? ""} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">Only used with &quot;above an amount&quot;.</span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Price alert (%)
+                  <input name="priceJumpPct" type="number" inputMode="decimal" min="1" max="500" step="any" placeholder="10" defaultValue={settings.priceJumpPct ?? ""} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">Flag an invoice price that moves more than this. An item can have its own.</span>
+                </label>
+                <button type="submit" className="rounded-lg bg-foreground px-4 py-3 font-semibold text-background">
+                  Save settings
+                </button>
+              </form>
+            ) : null}
           </section>
         </>
       )}

@@ -42,6 +42,28 @@ export function normalizeDescription(s: string | null): string {
   return (s ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 }
 
+/**
+ * For a line nothing matched: the existing products whose names look most alike, best first.
+ * Suggestions only. A person still chooses; nothing is matched or created from this.
+ */
+export function closestProducts<T extends { description: string; itemName?: string | null }>(description: string | null, products: T[], limit = 3): T[] {
+  const words = (s: string | null | undefined) => new Set(normalizeDescription(s ?? "").split(" ").filter((w) => w.length > 1 && !/^\d+$/.test(w)));
+  const want = words(description);
+  if (want.size === 0) return [];
+  const score = (p: T) => {
+    const have = new Set([...words(p.description), ...words(p.itemName)]);
+    let shared = 0;
+    for (const w of want) if (have.has(w)) shared += 1;
+    return have.size === 0 ? 0 : shared / (want.size + have.size - shared);
+  };
+  return products
+    .map((p) => ({ p, s: score(p) }))
+    .filter((x) => x.s >= 0.25)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, limit)
+    .map((x) => x.p);
+}
+
 export type MatchCandidate = { id: string; code: string | null; description: string; packDescription: string | null };
 export type MatchResult = { supplierItemId: string; how: "code" | "saved" | "name" } | null;
 

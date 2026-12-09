@@ -164,6 +164,60 @@ export async function renameSite(
   return true;
 }
 
+export const ORDER_APPROVAL = ["none", "manager"] as const;
+export const INVOICE_POSTING = ["auto_post_clean", "approve_all", "approve_above_amount"] as const;
+export type SiteSettings = {
+  orderApproval: (typeof ORDER_APPROVAL)[number];
+  invoicePosting: (typeof INVOICE_POSTING)[number];
+  /** Invoices above this total need a manager (only with "approve_above_amount"). */
+  invoiceApprovalThreshold: number | null;
+  /** Flag a price that moves more than this %. Empty means the default (10%). */
+  priceJumpPct: number | null;
+};
+
+export async function getSiteSettings(q: Queryable, locationId: string): Promise<SiteSettings | null> {
+  const res = await q.query(
+    `select order_approval::text as "orderApproval", invoice_posting::text as "invoicePosting",
+            invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct"
+     from location where id = $1`,
+    [locationId],
+  );
+  return (res.rows[0] as SiteSettings | undefined) ?? null;
+}
+
+/** The database only lets an admin of the site change these. Returns false when it refused. */
+export async function saveSiteSettings(q: Queryable, locationId: string, s: SiteSettings): Promise<boolean> {
+  const res = await q.query(
+    `update location set order_approval = $2::public.order_approval_mode, invoice_posting = $3::public.invoice_posting_mode,
+            invoice_approval_threshold = $4, price_jump_pct = $5 where id = $1 returning id`,
+    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct],
+  );
+  return res.rows.length > 0;
+}
+
+export type ChangeRow = {
+  id: string;
+  table: string;
+  action: "insert" | "update" | "delete";
+  changedBy: string | null;
+  changedAt: string;
+  oldRow: Record<string, unknown> | null;
+  newRow: Record<string, unknown> | null;
+};
+
+/** The most recent changes at a site, newest first. The database shows these to managers and admins only. */
+export async function listChanges(q: Queryable, locationId: string, table?: string | null): Promise<ChangeRow[]> {
+  const res = await q.query(
+    `select c.id::text as id, c.table_name as "table", c.action, c.changed_by as "changedBy",
+            to_char(c.changed_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "changedAt", c.old_row as "oldRow", c.new_row as "newRow"
+     from change_log c join location l on l.id = c.location_id
+     where c.location_id = $1 and ($2::text is null or c.table_name = $2)
+     order by c.changed_at desc, c.id desc limit 200`,
+    [locationId, table || null],
+  );
+  return res.rows as ChangeRow[];
+}
+
 /** Run a trusted server-side job with the server's own database access (security rules off). Use sparingly. */
 export async function asServer<T>(fn: (q: Queryable) => Promise<T>): Promise<T> {
   const client = await getPool().connect();

@@ -25,6 +25,7 @@ export async function saveItemAction(form: FormData) {
       category: text(form, "category"),
       par: num(form, "par"),
       min: num(form, "min"),
+      priceJumpPct: num(form, "priceJumpPct"),
       isCatchWeight: checked(form, "isCatchWeight"),
       requiresTemperature: checked(form, "requiresTemperature"),
       reviewed: checked(form, "reviewed"),

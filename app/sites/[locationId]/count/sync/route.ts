@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ loc
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in again to send this count." }, { status: 401 });
 
-  let body: { areaId?: unknown; clientId?: unknown; entries?: unknown };
+  let body: { areaId?: unknown; clientId?: unknown; entries?: unknown; recounted?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -36,7 +36,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ loc
 
   try {
     const result = await asUser(user.id, (q) =>
-      submitCount(q, locationId, { areaId: body.areaId as string, userId: user.id, clientId: body.clientId as string, entries }),
+      submitCount(q, locationId, {
+        areaId: body.areaId as string,
+        userId: user.id,
+        clientId: body.clientId as string,
+        entries,
+        recounted: Array.isArray(body.recounted) ? body.recounted.filter(isUuid).slice(0, 2000) : [],
+      }),
     );
     return NextResponse.json({ ok: true, lines: result.lines });
   } catch (err) {

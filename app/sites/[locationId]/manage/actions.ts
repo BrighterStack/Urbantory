@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
-import { ROLES, asUser, grantRole, renameSite, revokeRole, type Role } from "@/lib/db";
+import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, asUser, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
 
 // Every action: (1) the person must be signed in, (2) the input is checked, (3) the change runs
 // as that person, so the database itself refuses it unless they are an admin of this site.
@@ -77,4 +77,33 @@ export async function renameSiteAction(formData: FormData) {
   }
   if (!changed) back(locationId, "error", "Only an admin of this site can do that.");
   back(locationId, "ok", "Names saved.");
+}
+
+export async function saveSettingsAction(formData: FormData) {
+  const user = await requireUser();
+  const locationId = siteId(formData);
+  const orderApproval = ORDER_APPROVAL.find((v) => v === formData.get("orderApproval"));
+  const invoicePosting = INVOICE_POSTING.find((v) => v === formData.get("invoicePosting"));
+  const number = (name: string) => {
+    const raw = String(formData.get(name) ?? "").trim();
+    return raw === "" ? null : Number(raw);
+  };
+  const threshold = number("invoiceApprovalThreshold");
+  const jump = number("priceJumpPct");
+  if (!orderApproval || !invoicePosting) back(locationId, "error", "Choose an option for each setting.");
+  if (invoicePosting === "approve_above_amount" && !(threshold != null && threshold > 0)) {
+    back(locationId, "error", "Enter the dollar amount above which an invoice needs a manager.");
+  }
+  if (jump != null && !(jump > 0 && jump <= 500)) back(locationId, "error", "The price alert % must be between 1 and 500.");
+
+  let changed = false;
+  try {
+    changed = await asUser(user.id, (q) =>
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump }),
+    );
+  } catch (err) {
+    back(locationId, "error", friendly(err));
+  }
+  if (!changed) back(locationId, "error", "Only an admin of this site can do that.");
+  back(locationId, "ok", "Settings saved.");
 }

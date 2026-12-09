@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { COST_GROUPS, getItem, listAreas, listSuppliers, type SupplierItem } from "@/lib/data";
+import { COST_GROUPS, comparePrices, getItem, listAreas, listSuppliers, type SupplierItem } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
 import { saveItemAction, saveSupplierItemAction } from "../actions";
@@ -18,6 +18,7 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
   const canEdit = can(site, "buyer", "manager", "admin");
   const base = `/sites/${site.locationId}`;
   const baseUnit = item?.units[0]?.unit ?? "base unit";
+  const prices = item ? comparePrices(item.supplierItems) : [];
 
   return (
     <SiteShell site={site} title={item?.name ?? "New item"} query={await searchParams} back={{ href: `${base}/items`, label: "Items" }}>
@@ -71,6 +72,10 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
               <input name="min" type="number" inputMode="decimal" min="0" step="any" defaultValue={item?.min ?? ""} className={inputClass} />
             </Field>
           </div>
+
+          <Field label="Price alert (%)" hint="Flag an invoice price that moves more than this. Leave empty to use the site's setting.">
+            <input name="priceJumpPct" type="number" inputMode="decimal" min="1" max="500" step="any" defaultValue={item?.priceJumpPct ?? ""} className={inputClass} />
+          </Field>
 
           <div className="flex flex-col gap-2 text-sm font-medium">
             Where it is stored
@@ -138,6 +143,24 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
             <SupplierItemForm locationId={site.locationId} itemId={item.id} baseUnit={baseUnit} suppliers={suppliers} current={null} />
           ) : null}
           {canEdit && suppliers.length === 0 ? <p className="text-sm opacity-70">Add a supplier first.</p> : null}
+          {prices.length > 1 ? (
+            <div className={`${cardClass} flex flex-col gap-2`}>
+              <h3 className="font-semibold">Price per {baseUnit}</h3>
+              <ul className="flex flex-col gap-1 text-sm">
+                {prices.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3">
+                    <span>
+                      {p.supplierName} <span className="opacity-70">· {p.description}</span>
+                    </span>
+                    <span className={p.cheapest ? "font-semibold text-green-700 dark:text-green-400" : ""}>
+                      {money(Math.round(p.perUnit * 10000) / 10000)}
+                      {p.cheapest ? " · cheapest" : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </SiteShell>

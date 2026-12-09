@@ -163,6 +163,9 @@ function LineCard({
   products: { id: string; label: string }[];
 }) {
   const problem = l?.needsReview;
+  // Suggested products go to the top of the list.
+  const suggested = (l?.suggestions ?? []).filter((s) => s.sameSupplier).map((s) => s.supplierItemId);
+  const rank = (id: string) => (suggested.includes(id) ? suggested.indexOf(id) : suggested.length);
   const flag = l && (l.priceFlagged || l.threeWay === "billed_not_received" || l.threeWay === "billed_more_than_received");
   const summary = l ? (
     <div className="flex items-start justify-between gap-3">
@@ -180,6 +183,11 @@ function LineCard({
           ) : null}
         </span>
         {problem ? <span className="text-sm font-semibold text-red-600 dark:text-red-400">{l.reviewReason}</span> : null}
+        {l.suggestions.length > 0 ? (
+          <span className="text-sm opacity-80">
+            Closest in your catalog: {l.suggestions.map((s) => s.label).join(" · ")}
+          </span>
+        ) : null}
         {l.priceFlagged ? (
           <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
             Price {l.priceChangePct != null && l.priceChangePct > 0 ? "up" : "down"} {Math.abs(l.priceChangePct ?? 0)}% from last time
@@ -249,7 +257,7 @@ function LineCard({
           Which product is this? (item lines only)
           <select name="supplierItemId" defaultValue={l?.supplierItemId ?? ""} className={smallInputClass}>
             <option value="">{products.length ? "Match automatically" : "Choose the supplier first"}</option>
-            {products.map((p) => (
+            {[...products].sort((a, b) => rank(a.id) - rank(b.id)).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}
               </option>

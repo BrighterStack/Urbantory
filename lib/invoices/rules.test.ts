@@ -166,3 +166,21 @@ describe("who needs to approve", () => {
     expect(needsApproval("approve_above_amount", 500, 20, true)).toBe(true);
   });
 });
+
+import { closestProducts } from "./rules";
+
+describe("closest existing products for an unmatched line", () => {
+  const catalog = [
+    { id: "a", description: "Brioche bun 4in", itemName: "Brioche Buns" },
+    { id: "b", description: "Sesame bun 4in", itemName: "Sesame Buns" },
+    { id: "c", description: "Ketchup 12x20oz", itemName: "Ketchup" },
+  ];
+  it("puts the most alike first and leaves out the unrelated", () => {
+    expect(closestProducts("BRIOCHE BUN 4IN SLICED", catalog).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+  it("suggests nothing when nothing is alike, or there is no description", () => {
+    expect(closestProducts("Nitrile gloves large", catalog)).toEqual([]);
+    expect(closestProducts(null, catalog)).toEqual([]);
+    expect(closestProducts("12 24 48", catalog)).toEqual([]);
+  });
+});

@@ -19,6 +19,8 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // Items the server asked to be counted again (amount higher than possible). Asked once per count.
+  const [recount, setRecount] = useState<Record<string, string> | null>(null);
   const key = draftKey(locationId, areaId);
 
   // Pick up a count that was started earlier on this phone.
@@ -59,13 +61,37 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
       return;
     }
     setBusy(true);
+    const entries = [...byItem].map(([itemId, qty]) => ({ itemId, qty }));
+    if (!recount && navigator.onLine) {
+      // Ask once whether anything looks too high. No answer (no signal) never holds up a count.
+      try {
+        const stop = new AbortController();
+        const timer = window.setTimeout(() => stop.abort(), 4000);
+        const res = await fetch(`/sites/${locationId}/count/check`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ areaId, entries }),
+          signal: stop.signal,
+        });
+        window.clearTimeout(timer);
+        const body = res.ok && !res.redirected ? ((await res.json().catch(() => null)) as { recount?: { itemId: string; expected: number; unit: string }[] } | null) : null;
+        if (body?.recount?.length) {
+          setRecount(Object.fromEntries(body.recount.map((g) => [g.itemId, `Expected about ${g.expected} ${g.unit} at most. Count this again.`])));
+          setMessage("Some amounts look too high. Count the marked items again, fix them if needed, then submit.");
+          setBusy(false);
+          window.scrollTo({ top: 0 });
+          return;
+        }
+      } catch {}
+    }
     addToQueue({
       clientId: draft.clientId,
       locationId,
       areaId,
       areaName,
       savedAt: new Date().toISOString(),
-      entries: [...byItem].map(([itemId, qty]) => ({ itemId, qty })),
+      entries,
+      recounted: recount ? Object.keys(recount) : [],
     });
     localStorage.removeItem(key);
     const result = await sendQueue();
@@ -73,6 +99,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
     const stillWaiting = readQueue().some((c) => c.clientId === draft.clientId);
     if (result.problems.length > 0 && !stillWaiting) {
       setDraft({ clientId: crypto.randomUUID(), values: draft.values });
+      setRecount(null);
       setMessage(result.problems.join(" "));
       return;
     }
@@ -95,7 +122,11 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
       ) : null}
       <ul className="flex flex-col gap-2">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-2 rounded-lg border border-black/10 p-4 dark:border-white/15">
+          <li
+            key={item.id}
+            className={`flex flex-col gap-2 rounded-lg border p-4 ${recount?.[item.id] ? "border-amber-500 bg-amber-500/10" : "border-black/10 dark:border-white/15"}`}
+          >
+            {recount?.[item.id] ? <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-medium">{item.name}</span>
               <span className="text-xs opacity-60">{item.last}</span>
