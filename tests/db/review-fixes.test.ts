@@ -4,6 +4,7 @@ import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/l
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
 import { getOrderPlan } from "@/lib/order-plan";
+import { getWeeklyFoodCost, saveSalesDay } from "@/lib/recipes/data";
 import { addCredit, addProductFromLine, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
@@ -256,6 +257,20 @@ describe("daily use from counts", () => {
     expect(now.usageFrom).toBe("counts");
     expect(now.usagePerDay).toBeCloseTo(7, 1);
     expect(now.daysLeft).toBeCloseTo(5.7, 1);
+  });
+
+  it("weekly food cost is stock at the start + deliveries - stock now, over sales", async () => {
+    // Only "Usage Fries" was counted more than a week ago: 100 then, 10 delivered, 40 now, at $1 each.
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
+      await run((q) => saveSalesDay(q, site, date, 100));
+    }
+    const week = await run((q) => getWeeklyFoodCost(q, site));
+    expect(week).toMatchObject({ itemsIncluded: 1, opening: 100, received: 10, closing: 40, used: 70, itemsOver: [] });
+    expect(week.itemsLeftOut).toBeGreaterThan(0);
+    expect(week.sales).toBeGreaterThanOrEqual(600); // 6 or 7 of those days, depending on the hour the test runs
+    expect(week.pct).toBeGreaterThan(9);
+    expect(week.pct).toBeLessThan(12);
   });
 });
 

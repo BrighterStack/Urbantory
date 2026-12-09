@@ -1,6 +1,6 @@
 import { Empty, Field, SiteShell, cardClass, inputClass, money, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
-import { getFoodCost } from "@/lib/recipes/data";
+import { getFoodCost, getWeeklyFoodCost } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
 import { saveSalesDayAction } from "../recipes/actions";
 
@@ -8,7 +8,8 @@ const DAYS = 14;
 
 export default sitePage(async function FoodCostPage({ params, searchParams }: PageProps<"/sites/[locationId]/food-cost">) {
   const { locationId } = await params;
-  const { site, data: fc } = await loadSite(locationId, async (q, s) => (can(s, "buyer", "manager", "admin") ? getFoodCost(q, locationId, DAYS) : null));
+  const { site, data: fc } = await loadSite(locationId, async (q, s) => (can(s, "buyer", "manager", "admin") ? { ...(await getFoodCost(q, locationId, DAYS)), week: await getWeeklyFoodCost(q, locationId) } : null));
+  const week = fc?.week;
 
   return (
     <SiteShell site={site} title="Food cost" query={await searchParams}>
@@ -33,6 +34,46 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
               Based on posted invoices for food and drink items. Packaging and supplies are left out. This is what was bought, not yet what was used.
             </p>
           </section>
+
+          {week ? (
+            <section className={`${cardClass} flex flex-col gap-1`}>
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm opacity-70">Last {week.days} days, from counts</span>
+                <span className="text-3xl font-semibold">{week.pct != null ? `${week.pct}%` : "—"}</span>
+              </div>
+              {week.itemsIncluded === 0 ? (
+                <p className="text-sm opacity-70">
+                  Not enough counts yet. This needs food and drink items counted at least {week.days} days ago and again since.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm opacity-70">
+                    {money(week.opening)} in stock at the start + {money(week.received)} delivered − {money(week.closing)} in stock now ={" "}
+                    <span className="font-semibold">{money(week.used)} used</span> · {money(week.sales)} in sales
+                  </p>
+                  {week.salesDays < week.days ? (
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      Sales are entered for {week.salesDays} of {week.days} days, so this % is too high.
+                    </p>
+                  ) : null}
+                  {week.itemsLeftOut > 0 ? (
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      {week.itemsLeftOut} food and drink item{week.itemsLeftOut === 1 ? " is" : "s are"} left out (not counted at both ends, or no price yet), so
+                      the real figure is higher.
+                    </p>
+                  ) : null}
+                  {week.itemsOver.length > 0 ? (
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      Counted higher than is possible, worth a recount: {week.itemsOver.join(", ")}.
+                    </p>
+                  ) : null}
+                </>
+              )}
+              <p className="text-xs opacity-60">
+                What actually went out: sold, wasted or given away. Stock is valued at today&apos;s prices. Packaging and supplies are left out.
+              </p>
+            </section>
+          ) : null}
 
           {can(site, "manager", "admin") ? (
             <form action={saveSalesDayAction} className={`${cardClass} flex flex-col gap-3`}>

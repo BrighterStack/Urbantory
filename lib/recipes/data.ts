@@ -238,3 +238,118 @@ export async function getFoodCost(q: Queryable, locationId: string, days = 14): 
     topSpend,
   };
 }
+
+export type WeeklyFoodCost = {
+  days: number;
+  /** Stock value at the start, deliveries in between, and stock value now, all at today's prices. */
+  opening: number;
+  received: number;
+  closing: number;
+  /** opening + received - closing: what actually went out (sold, wasted or given away). */
+  used: number;
+  sales: number;
+  salesDays: number;
+  pct: number | null;
+  /** Food and drink items that could be included, and those left out (not counted both at the start and since, or no price yet). */
+  itemsIncluded: number;
+  itemsLeftOut: number;
+  /** Items whose count went up by more than was delivered: a miscount somewhere. They pull the number down. */
+  itemsOver: string[];
+};
+
+// Stock on hand as it stood at a moment: each item's latest count in each of its areas up to then,
+// plus deliveries between that count and the moment.
+const STOCK_AT = `
+  with area_line as (
+    select distinct on (l.item_id, l.storage_area_id) l.item_id, l.qty_base, c.submitted_at
+    from stock_count_line l
+    join stock_count c on c.id = l.stock_count_id and c.status in ('submitted', 'locked')
+    join item_storage s on s.item_id = l.item_id and s.storage_area_id = l.storage_area_id
+    where c.location_id = $1 and c.submitted_at <= $2::timestamptz
+    order by l.item_id, l.storage_area_id, c.submitted_at desc
+  ),
+  counted as (select item_id, sum(qty_base) as qty, max(submitted_at) as since from area_line group by item_id)
+  select c.item_id as "itemId",
+         (c.qty + coalesce((
+            select sum(case when si.priced_by = 'weight' and rl.actual_weight_lb is not null then rl.actual_weight_lb
+                            else rl.qty_received * si.units_per_pack end)
+            from receipt_line rl
+            join receipt r on r.id = rl.receipt_id and r.status = 'submitted'
+            join supplier_item si on si.id = rl.supplier_item_id
+            where si.item_id = c.item_id and rl.problem is distinct from 'refused'
+              and r.received_at > c.since and r.received_at <= $2::timestamptz), 0))::float8 as qty
+  from counted c`;
+
+/**
+ * Food cost % from stock, the way an accountant works it out: stock at the start of the period
+ * + deliveries - stock now, over sales. Unlike the purchases view it is not thrown off by a big
+ * delivery landing just before or after the period. Only food and drink items that were counted
+ * at or before the start and have a price are included; the rest are reported as left out.
+ */
+export async function getWeeklyFoodCost(q: Queryable, locationId: string, days = 7): Promise<WeeklyFoodCost> {
+  const span = Math.min(Math.max(Math.trunc(days), 1), 35);
+  const clock = (await rows<{ start: string; now: string }>(q, `select (now() - make_interval(days => $1::int))::text as start, now()::text as now`, [span]))[0];
+  const stockAt = async (at: string) => new Map((await rows<{ itemId: string; qty: number }>(q, STOCK_AT, [locationId, at])).map((r) => [r.itemId, r.qty]));
+  const opening = await stockAt(clock.start);
+  const closing = await stockAt(clock.now);
+  const received = new Map(
+    (
+      await rows<{ itemId: string; qty: number }>(
+        q,
+        `select si.item_id as "itemId",
+                sum(case when si.priced_by = 'weight' and rl.actual_weight_lb is not null then rl.actual_weight_lb
+                         else rl.qty_received * si.units_per_pack end)::float8 as qty
+         from receipt_line rl
+         join receipt r on r.id = rl.receipt_id and r.status = 'submitted'
+         join supplier_item si on si.id = rl.supplier_item_id
+         where rl.location_id = $1 and rl.problem is distinct from 'refused'
+           and r.received_at > $2::timestamptz and r.received_at <= $3::timestamptz
+         group by si.item_id`,
+        [locationId, clock.start, clock.now],
+      )
+    ).map((r) => [r.itemId, r.qty]),
+  );
+  const groups = new Map(
+    (await rows<{ id: string; name: string }>(q, `select id, name from item where location_id = $1 and active and cost_group in ('food', 'beverage')`, [locationId])).map((i) => [i.id, i.name]),
+  );
+  const costs = new Map((await listItemCosts(q, locationId)).map((c) => [c.itemId, c.costPerBase]));
+
+  const total = { opening: 0, received: 0, closing: 0 };
+  let itemsIncluded = 0;
+  const itemsOver: string[] = [];
+  for (const [itemId, name] of groups) {
+    const cost = costs.get(itemId);
+    const open = opening.get(itemId);
+    const close = closing.get(itemId);
+    if (cost == null || open == null || close == null) continue;
+    const got = received.get(itemId) ?? 0;
+    itemsIncluded += 1;
+    total.opening += open * cost;
+    total.received += got * cost;
+    total.closing += close * cost;
+    if (close > open + got + 1e-6) itemsOver.push(name);
+  }
+  const sales = (
+    await rows<{ sales: number; n: number }>(
+      q,
+      `select coalesce(sum(net_sales), 0)::float8 as sales, count(*) filter (where net_sales > 0)::int as n
+       from sales_day where location_id = $1 and business_date > current_date - $2::int and business_date <= current_date`,
+      [locationId, span],
+    )
+  )[0];
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const used = round(total.opening + total.received - total.closing);
+  return {
+    days: span,
+    opening: round(total.opening),
+    received: round(total.received),
+    closing: round(total.closing),
+    used,
+    sales: sales.sales,
+    salesDays: sales.n,
+    pct: itemsIncluded > 0 ? costPercent(used, sales.sales) : null,
+    itemsIncluded,
+    itemsLeftOut: groups.size - itemsIncluded,
+    itemsOver: itemsOver.sort().slice(0, 12),
+  };
+}

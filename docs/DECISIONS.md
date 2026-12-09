@@ -218,3 +218,9 @@ Not built yet:
 
 - **New item from an invoice line.** An unmatched line on the invoice review screen has an "Add it from this line" form. It first offers the closest items already in the catalog (including the same thing from another supplier); only if the person says it is new does it create an item. The supplier's code, description and pack come from the line. A new item is unreviewed and does not feed plate costs until checked. The match is remembered for the next invoice. Nothing is created without a person pressing the button.
 - **Forms keep what was typed** when the page comes back with an error (receiving, new order, item, supplier, add credit). It is held in the browser tab only. Photos cannot be kept and must be chosen again.
+
+## 2026-12-09 — Weekly food cost from stock
+
+- The Food cost screen now also shows the last 7 days worked out from counts: stock at the start + deliveries − stock now, over sales. This is what actually went out (sold, wasted or given away) and is not thrown off by a big delivery landing just before the week ends. The purchases figure stays as the day-to-day guide.
+- Stock is valued at today's price for both ends (no FIFO or average costing yet; a valuation method is still to be decided with the accountant).
+- Only food and drink items counted at or before the start of the week, and with a price, are included. The screen says how many are left out, and names items counted higher than is possible.
