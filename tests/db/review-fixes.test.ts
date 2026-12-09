@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getCountSheet, listWalkOrder, saveWalkOrder, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
+import { claimRead } from "@/lib/read-cap";
+import { getOrderPlan } from "@/lib/order-plan";
 import { addCredit, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
@@ -196,6 +198,44 @@ describe("credits by hand", () => {
     const id = await run((q) => addCredit(q, site, good));
     expect((await run((q) => listCredits(q, site))).find((c) => c.id === id)).toMatchObject({ reason: "damaged", amount: 18.5, status: "open", note: "2 cases crushed" });
     await expect(withUser(conn, ids.counterA, (q) => addCredit(q, site, good))).rejects.toThrow();
+  });
+});
+
+describe("daily use from counts", () => {
+  it("is (opening count + deliveries since - latest count) / days, and needs a week between counts", async () => {
+    await run((q) => saveArea(q, site, { name: "Usage Test Shelf", sortOrder: 70, active: true }));
+    const area = (await run((q) => listAreas(q, site))).find((a) => a.name === "Usage Test Shelf")!.id;
+    const fries = await item("Usage Fries", [area]);
+    const si = await product(fries, "UFR-1");
+    const line = async () => (await run((q) => getOrderPlan(q, site, supplierId)))!.lines.find((l) => l.supplierItemId === si)!;
+
+    const opening = await count(area, [{ itemId: fries, qty: { each: 100 } }]);
+    const delivery = await deliver([{ supplierItemId: si, qtyReceived: 1 }]); // 10 each
+    // Move the opening count back 10 days and the delivery back 5 (test set-up only).
+    await conn.query("set session_replication_role = replica");
+    await conn.query(`update stock_count set submitted_at = now() - interval '10 days' where id = $1`, [opening.id]);
+    await conn.query(`update receipt set received_at = now() - interval '5 days' where id = $1`, [delivery]);
+    await conn.query("set session_replication_role = origin");
+    expect((await line()).usageFrom).not.toBe("counts"); // one count is not enough
+
+    await count(area, [{ itemId: fries, qty: { each: 40 } }]);
+    const now = await line();
+    // 100 + 10 - 40 = 70 used over 10 days.
+    expect(now.usageFrom).toBe("counts");
+    expect(now.usagePerDay).toBeCloseTo(7, 1);
+    expect(now.daysLeft).toBeCloseTo(5.7, 1);
+  });
+});
+
+describe("paid reads are capped per location per day", () => {
+  it("allows reads up to the limit, then refuses; a counter cannot use any", async () => {
+    expect(await run((q) => claimRead(q, site, "invoice", 2))).toBe(true);
+    expect(await run((q) => claimRead(q, site, "catalog", 2))).toBe(true);
+    expect(await run((q) => claimRead(q, site, "invoice", 2))).toBe(false);
+    // Yesterday's reads do not count.
+    await conn.query(`update ai_read set created_at = now() - interval '25 hours' where location_id = $1`, [site]);
+    expect(await run((q) => claimRead(q, site, "invoice", 2))).toBe(true);
+    await expect(withUser(conn, ids.counterA, (q) => claimRead(q, site, "invoice", 99))).rejects.toThrow();
   });
 });
 

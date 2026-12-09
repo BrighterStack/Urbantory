@@ -1,3 +1,4 @@
+import { ListSearch } from "@/components/list-search";
 import { Field, buttonClass, cardClass, inputClass, qty, smallInputClass } from "@/components/ui";
 import { PhotoInput } from "@/components/photo-input";
 import type { ReceiveSheetLine } from "@/lib/data";
@@ -39,7 +40,8 @@ export function ReceiveForm({
           ? "Amounts are filled in as ordered. Change any that are different, and enter 0 for anything that did not come. Amounts are in packs."
           : "Enter the packs delivered for each product. Leave the rest blank."}
       </p>
-      <ul className="flex flex-col gap-2">
+      <ListSearch listId="receive-lines" count={lines.length} placeholder="Search products" />
+      <ul id="receive-lines" className="flex flex-col gap-2">
         {lines.map((l) => {
           const key = l.orderLineId ?? l.supplierItemId;
           return (

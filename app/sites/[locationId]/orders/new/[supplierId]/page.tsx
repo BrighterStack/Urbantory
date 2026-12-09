@@ -1,3 +1,4 @@
+import { ListSearch } from "@/components/list-search";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, sitePage, smallInputClass } from "@/components/ui";
 import { getOrderWarnings, packCost } from "@/lib/data";
@@ -72,7 +73,8 @@ export default sitePage(async function NewOrderPage({
             {supplier.minimumOrder != null ? ` This supplier's minimum is ${money(supplier.minimumOrder)}.` : ""}
             {belowMinimum ? " You are below it." : ""}
           </p>
-          <ul className="flex flex-col gap-2">
+          <ListSearch listId="order-lines" count={lines.length} placeholder="Search products" />
+          <ul id="order-lines" className="flex flex-col gap-2">
             {lines.map((l) => {
               const below = l.counted && l.par != null && l.onHand + l.onOrder < l.par;
               return (
@@ -98,7 +100,7 @@ export default sitePage(async function NewOrderPage({
                     ) : null}
                     {l.usagePerDay != null && !l.uncounted ? (
                       <span className={`text-sm ${l.runsShort ? "font-semibold text-red-600 dark:text-red-400" : "opacity-70"}`}>
-                        Uses about {perDay(l.usagePerDay)} {l.baseUnit ?? ""} a day · {l.daysLeft} day{l.daysLeft === 1 ? "" : "s"} left
+                        Uses about {perDay(l.usagePerDay)} {l.baseUnit ?? ""} a day ({l.usageFrom === "counts" ? "from counts" : "from what was bought"}) · {l.daysLeft} day{l.daysLeft === 1 ? "" : "s"} left
                         {l.runsShort ? " · runs out before this arrives" : ""}
                         {l.toPar && !l.usualSupplier ? " · slow mover, filled to par" : ""}
                       </span>

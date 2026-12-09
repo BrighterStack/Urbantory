@@ -207,3 +207,9 @@ Not built yet:
 
 - The Credits screen has an "Add a credit" form for anything the automatic rules do not cover: damaged goods, a wrong item, a substitution, a short delivery, or a price that was not agreed. It needs a supplier, a reason, an amount and a note. Buyers, managers and admins only.
 - A line marked damaged or wrong at the door does not create a credit by itself, because the amount owed is not known at that point.
+
+## 2026-12-09 — Daily use from counts, a read cap, and list search
+
+- **Daily use comes from counts first.** For each item: first count in the last four weeks + deliveries since − latest count, divided by the days between. It needs at least a week between those counts. Where there are not enough counts, it falls back to the average bought per day. The order screen says which one was used. It is an average across the period; day-of-week patterns are not used yet.
+- **Paid reads are capped** at 150 photos/PDFs per location in any 24 hours (set `AI_READS_PER_DAY` in Railway to change it). Past the cap the file is still kept and the invoice is typed in.
+- **Search** on the items list, the order sheet and the receiving sheet once a list has 8 or more rows. It only hides rows; anything typed in a hidden row is still saved.

@@ -1,3 +1,4 @@
+import { ListSearch } from "@/components/list-search";
 import Link from "next/link";
 import { Empty, SiteShell, buttonClass, cardClass, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { COST_GROUPS, listItems } from "@/lib/data";
@@ -42,7 +43,8 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
 
       {items.length === 0 ? <Empty>{all.length === 0 ? "No items yet." : "No items match."}</Empty> : null}
 
-      <ul className="flex flex-col gap-2">
+      <ListSearch listId="item-list" count={items.length} placeholder="Search items" />
+      <ul id="item-list" className="flex flex-col gap-2">
         {items.map((i) => {
           const below = i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par;
           return (

@@ -9,12 +9,19 @@ import { deliverySchedule, orderNeed, priceChangePct, type Need, type Schedule }
 /** Daily use is only trusted once there are this many days of posted invoices behind it. */
 export const USAGE_MIN_DAYS = 14;
 const USAGE_WINDOW_DAYS = 28;
+/** Daily use from counts needs the first and last count in the window to be at least this far apart. */
+export const COUNT_USAGE_MIN_DAYS = 7;
 
 export type PlanLine = OrderSheetLine &
   Omit<Need, "packs"> & {
     min: number | null;
-    /** Average bought per day over the last four weeks, in the item's count unit. Null when there is not enough history. */
+    /**
+     * What goes out per day, in the item's count unit. From counts where there are enough of them:
+     * (first count in the last four weeks + deliveries since - latest count) / days between. Otherwise
+     * the average bought per day from posted invoices. Null when there is not enough history for either.
+     */
     usagePerDay: number | null;
+    usageFrom: "counts" | "purchases" | null;
     /** The price before the current one, and the % move since. */
     prevPrice: number | null;
     priceChangePct: number | null;
@@ -35,6 +42,7 @@ type Extra = {
   supplierItemId: string;
   min: number | null;
   usagePerDay: number | null;
+  countUsagePerDay: number | null;
   prevPrice: number | null;
   lastOrder: { qty: number; date: string } | null;
   other: { supplierName: string; perUnit: number } | null;
@@ -64,6 +72,38 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
        span as (
          select least($4::int, ($3::date - min(day)) + 1)::int as days from posted where day <= $3::date
        ),
+       pair_first as (
+         select distinct on (l.item_id, l.storage_area_id) l.item_id, l.qty_base, c.submitted_at
+         from stock_count_line l
+         join stock_count c on c.id = l.stock_count_id and c.status in ('submitted', 'locked')
+         join item_storage s on s.item_id = l.item_id and s.storage_area_id = l.storage_area_id
+         where c.location_id = $1 and c.submitted_at > now() - make_interval(days => $4::int)
+         order by l.item_id, l.storage_area_id, c.submitted_at asc
+       ),
+       pair_last as (
+         select distinct on (l.item_id, l.storage_area_id) l.item_id, l.qty_base, c.submitted_at
+         from stock_count_line l
+         join stock_count c on c.id = l.stock_count_id and c.status in ('submitted', 'locked')
+         join item_storage s on s.item_id = l.item_id and s.storage_area_id = l.storage_area_id
+         where c.location_id = $1 and c.submitted_at > now() - make_interval(days => $4::int)
+         order by l.item_id, l.storage_area_id, c.submitted_at desc
+       ),
+       opened as (select item_id, sum(qty_base) as qty, max(submitted_at) as at from pair_first group by item_id),
+       closed as (select item_id, sum(qty_base) as qty, max(submitted_at) as at from pair_last group by item_id),
+       -- Used between the opening and the latest count = opening + delivered in between - latest.
+       count_use as (
+         select o.item_id,
+                (o.qty + coalesce((
+                   select sum(case when rsi.priced_by = 'weight' and rl.actual_weight_lb is not null then rl.actual_weight_lb
+                                   else rl.qty_received * rsi.units_per_pack end)
+                   from receipt_line rl
+                   join receipt r on r.id = rl.receipt_id and r.status = 'submitted'
+                   join supplier_item rsi on rsi.id = rl.supplier_item_id
+                   where rsi.item_id = o.item_id and rl.problem is distinct from 'refused'
+                     and r.received_at > o.at and r.received_at <= c.at), 0) - c.qty)::float8 as used,
+                (extract(epoch from c.at - o.at) / 86400)::float8 as days
+         from opened o join closed c on c.item_id = o.item_id
+       ),
        used as (
          select si.item_id, sum(il.converted_qty)::float8 as qty
          from posted p
@@ -74,6 +114,7 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
        )
        select si.id as "supplierItemId", it.min::float8 as min,
               case when sp.days >= $5::int then u.qty / sp.days end as "usagePerDay",
+              case when cu.days >= $6::int and cu.used >= 0 then cu.used / cu.days end as "countUsagePerDay",
               (select ph.price::float8 from price_history ph
                 where ph.supplier_item_id = si.id and ph.price <> si.last_price
                 order by ph.effective_date desc, ph.created_at desc limit 1) as "prevPrice",
@@ -103,15 +144,20 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
        join location l on l.id = si.location_id
        cross join span sp
        left join used u on u.item_id = si.item_id
+       left join count_use cu on cu.item_id = si.item_id
        where si.location_id = $1 and si.supplier_id = $2`,
-      [locationId, supplierId, clock.date, USAGE_WINDOW_DAYS, USAGE_MIN_DAYS],
+      [locationId, supplierId, clock.date, USAGE_WINDOW_DAYS, USAGE_MIN_DAYS, COUNT_USAGE_MIN_DAYS],
     )
   ).rows as Extra[];
   const extra = new Map(extras.map((e) => [e.supplierItemId, e]));
 
   const lines: PlanLine[] = sheet.map((l) => {
     const e = extra.get(l.supplierItemId);
-    const usagePerDay = e?.usagePerDay != null && e.usagePerDay > 0 ? e.usagePerDay : null;
+    // Counts say what actually went out (sold, wasted or given away); purchases are the fallback.
+    const fromCounts = e?.countUsagePerDay != null && e.countUsagePerDay > 0 ? e.countUsagePerDay : null;
+    const fromPurchases = e?.usagePerDay != null && e.usagePerDay > 0 ? e.usagePerDay : null;
+    const usagePerDay = fromCounts ?? fromPurchases;
+    const usageFrom = fromCounts != null ? ("counts" as const) : fromPurchases != null ? ("purchases" as const) : null;
     const usualSupplier = e?.usual && e.usual.id !== l.supplierItemId ? e.usual.supplierName : null;
     const { packs: needPacks, ...need } = orderNeed({
       counted: l.counted,
@@ -134,6 +180,7 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
       usualSupplier,
       min: e?.min ?? null,
       usagePerDay,
+      usageFrom,
       prevPrice: e?.prevPrice ?? null,
       priceChangePct: priceChangePct(l.lastPrice, e?.prevPrice ?? null),
       lastOrder: e?.lastOrder ?? null,

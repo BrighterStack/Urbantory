@@ -1,5 +1,6 @@
 "use server";
 
+import { claimRead } from "@/lib/read-cap";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { parseCatalogImport, type ImportProblem } from "@/lib/catalog/import";
@@ -39,6 +40,9 @@ export async function importCatalogAction(_prev: ImportState, form: FormData): P
       if (!type) return { error: "Upload a spreadsheet saved as CSV, a PDF, or a JPG or PNG photo." };
       if (site.isDemo) return { error: "Reading photos and PDFs is switched off in demo mode. Paste the rows instead." };
       if (!catalogReaderConfigured()) return { error: "Reading photos and PDFs is not switched on yet. Save the list as CSV, or paste the rows." };
+      if (!(await asUser(user.id, (q) => claimRead(q, locationId, "catalog")))) {
+        return { error: "Today's limit for reading photos and PDFs has been reached. Paste the rows instead." };
+      }
       const read = await readCatalog(bytes, type);
       if (!read) return { error: "That could not be read. Try a clearer photo, or paste the rows." };
       if (!read.is_list || read.rows.length === 0) return { error: "That does not look like a product list." };
