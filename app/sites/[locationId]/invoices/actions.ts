@@ -10,6 +10,7 @@ import {
   saveInvoiceHeader,
   saveInvoiceLine,
   setCreditStatus,
+  addCredit,
 } from "@/lib/invoices/data";
 import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
 
@@ -91,4 +92,19 @@ export async function resolveAlertAction(form: FormData) {
   const path = `/sites/${locationId}/alerts`;
   const done = await act(locationId, path, (q) => resolveAlert(q, locationId, text(form, "alertId")));
   redirect(withNotice(path, done ? "ok" : "error", done ? "Marked as dealt with." : "Only a buyer, manager or admin can do that."));
+}
+
+export async function addCreditAction(form: FormData) {
+  const locationId = siteIdFrom(form);
+  const path = `/sites/${locationId}/credits`;
+  await act(locationId, path, (q) =>
+    addCredit(q, locationId, {
+      supplierId: text(form, "supplierId"),
+      reason: text(form, "reason"),
+      amount: num(form, "amount"),
+      qty: num(form, "qty"),
+      note: text(form, "note"),
+    }),
+  );
+  redirect(withNotice(path, "ok", "Credit added."));
 }

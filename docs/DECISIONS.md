@@ -202,3 +202,8 @@ Not built yet:
 ## 2026-12-09 — Walk order for count sheets
 
 - Each storage area has a "walk order" screen (Storage areas, then the item count link). Number the items in the order you pass them and the count sheet follows it. Shelves inside an area are not used yet; one ordered list per area is enough for now.
+
+## 2026-12-09 — Credits can be added by hand
+
+- The Credits screen has an "Add a credit" form for anything the automatic rules do not cover: damaged goods, a wrong item, a substitution, a short delivery, or a price that was not agreed. It needs a supplier, a reason, an amount and a note. Buyers, managers and admins only.
+- A line marked damaged or wrong at the door does not create a credit by itself, because the amount owed is not known at that point.

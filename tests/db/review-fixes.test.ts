@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getCountSheet, listWalkOrder, saveWalkOrder, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
-import { createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
+import { addCredit, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
 // The stock, receiving and credit bugs found in the December review. Each test is the scenario
@@ -183,6 +183,19 @@ describe("invoices", () => {
     // Both prices are still in the history.
     expect((await conn.query(`select count(*)::int as n from price_history where supplier_item_id = $1 and source = 'invoice'`, [si])).rows[0].n).toBe(2);
     expect(await run((q) => listCredits(q, site))).toBeDefined();
+  });
+});
+
+describe("credits by hand", () => {
+  it("a buyer can add a credit for damaged goods; a receiver cannot; it needs an amount and a note", async () => {
+    const good = { supplierId, reason: "damaged", amount: 18.5, qty: 2, note: "2 cases crushed" };
+    await expect(run((q) => addCredit(q, site, { ...good, amount: 0 }))).rejects.toThrow(/amount/);
+    await expect(run((q) => addCredit(q, site, { ...good, note: " " }))).rejects.toThrow(/note/);
+    await expect(run((q) => addCredit(q, site, { ...good, reason: "refused" }))).rejects.toThrow(/reason/);
+    await expect(run((q) => addCredit(q, site, { ...good, supplierId: crypto.randomUUID() }))).rejects.toThrow(/supplier/);
+    const id = await run((q) => addCredit(q, site, good));
+    expect((await run((q) => listCredits(q, site))).find((c) => c.id === id)).toMatchObject({ reason: "damaged", amount: 18.5, status: "open", note: "2 cases crushed" });
+    await expect(withUser(conn, ids.counterA, (q) => addCredit(q, site, good))).rejects.toThrow();
   });
 });
 

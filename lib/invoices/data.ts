@@ -752,6 +752,34 @@ export function listCredits(q: Queryable, locationId: string): Promise<CreditRow
   );
 }
 
+export const MANUAL_CREDIT_REASONS = ["short", "damaged", "wrong_item", "substitution", "price", "other"] as const;
+
+/**
+ * A credit added by hand: something arrived damaged or wrong, or a price was not what was agreed.
+ * (Refused deliveries and billed-not-received lines get their credits automatically.)
+ */
+export async function addCredit(
+  q: Queryable,
+  locationId: string,
+  input: { supplierId: string; reason: string; amount: number | null; qty?: number | null; note: string },
+): Promise<string> {
+  if (!isUuid(input.supplierId)) throw new UserError("Choose the supplier.");
+  if (!(MANUAL_CREDIT_REASONS as readonly string[]).includes(input.reason)) throw new UserError("Choose a reason.");
+  if (input.amount == null || !(input.amount > 0) || !(input.amount < 1e7)) throw new UserError("Enter the amount the supplier owes back.");
+  if (input.qty != null && !(input.qty >= 0 && input.qty < 1e7)) throw new UserError("Enter a valid quantity.");
+  const note = input.note.trim().slice(0, 500);
+  if (!note) throw new UserError("Add a short note saying what the credit is for.");
+  const saved = await rows<{ id: string }>(
+    q,
+    `insert into credit (location_id, supplier_id, reason, qty, amount, note, created_by)
+     select $1, s.id, $3::public.credit_reason, $4, $5, $6, (select auth.uid())
+     from supplier s where s.id = $2 and s.location_id = $1 returning id`,
+    [locationId, input.supplierId, input.reason, input.qty ?? null, Math.round(input.amount * 100) / 100, note],
+  );
+  if (!saved[0]) throw new UserError("Choose the supplier.");
+  return saved[0].id;
+}
+
 export async function setCreditStatus(q: Queryable, locationId: string, creditId: string, status: string): Promise<boolean> {
   if (!["open", "requested", "received", "void"].includes(status) || !isUuid(creditId)) return false;
   const res = await rows(q, `update credit set status = $3::public.credit_status where location_id = $1 and id = $2 returning id`, [locationId, creditId, status]);
