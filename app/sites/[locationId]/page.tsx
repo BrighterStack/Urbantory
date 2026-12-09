@@ -2,11 +2,15 @@ import Link from "next/link";
 import { SiteShell, cardClass, sitePage } from "@/components/ui";
 import { getSiteSummary } from "@/lib/data";
 import { can } from "@/lib/db";
+import { raiseDueAlerts } from "@/lib/invoices/data";
 import { loadSite } from "@/lib/site";
 
 export default sitePage(async function SiteHome({ params, searchParams }: PageProps<"/sites/[locationId]">) {
   const { locationId } = await params;
-  const { site, data: s } = await loadSite(locationId, (q) => getSiteSummary(q, locationId));
+  const { site, data: s } = await loadSite(locationId, async (q) => {
+    await raiseDueAlerts(q, locationId);
+    return getSiteSummary(q, locationId);
+  });
   const base = `/sites/${site.locationId}`;
   const canEditCatalog = can(site, "buyer", "manager", "admin");
 

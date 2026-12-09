@@ -100,3 +100,9 @@ Not built yet:
 
 - **Door photos:** the receiving form takes a photo of the driver's paperwork and one per problem line. The phone shrinks each photo (longest side 1600px) before sending. Photos are kept in the database for now (they move to Supabase Storage on the switch), can be seen by people at that site only, and cannot be changed or deleted. A photo is asked for but not forced, so a broken camera never blocks a delivery (the spec says "each with a photo"; revisit with Izzy).
 - **Count sheets with no signal:** opening the Count screen stores every count sheet on the phone. A sheet then opens, takes a count and holds it with no connection at all; it sends when signal returns. Only the count screens and the app's own script files are stored, and they are wiped on the sign-in page. Tested on the production build with the server switched off.
+
+## 2026-12-09 — Alerts that depend on the clock or on stock
+
+- Late orders, deliveries with no invoice after 2 days, areas not counted yesterday, and items below minimum are worked out when someone opens the site's home or Alerts screen (`app.raise_due_alerts`). No scheduler is needed yet. Each is raised once and closes itself when fixed. When alerts are sent to BUN OS, the same function should be run on a timer so texts go out even if nobody opens the app.
+- "Below par" alerts use the item's minimum (or par if no minimum is set), and only for items that have been counted, so an uncounted catalog does not flood the list.
+- Missed count means "not counted yesterday" until the real count times are known (open question for Jack).

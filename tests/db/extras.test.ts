@@ -13,6 +13,7 @@ import {
   submitCount,
 } from "@/lib/data";
 import { withUser, type Queryable } from "@/lib/db";
+import { listAlerts, raiseDueAlerts } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
 // Count check, month-end lock, the supplier's order link, and alert tidy-up. Synthetic data only.
@@ -149,5 +150,62 @@ describe("photos at the door", () => {
     expect(await as(ids.buyerB, (q) => getReceiptPhoto(q, ids.siteA, r.lines[0].photoIds[0]))).toBeNull();
     await expect(as(ids.managerA, (q) => q.query(`delete from receipt_photo where id = $1`, [r.paperworkPhotoIds[0]]))).rejects.toThrow(/permission denied/);
     await expect(as(ids.managerA, (q) => q.query(`update receipt_photo set bytes = ''`))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("alerts that depend on the clock or on stock", () => {
+  const mine = async (type: string) => (await openAlerts(type)).map((a) => a.payload);
+
+  it("raises each one once, and closes it when the thing is fixed", async () => {
+    // A late order, a 3-day-old delivery with no invoice, a gap in counting, and an item under its minimum.
+    const order = await as(ids.buyerA, (q) => createOrder(q, ids.siteA, { supplierId: ids.supplierA, lines: [{ supplierItemId: supplierItem, qty: 1 }], expectedDate: "2026-01-02" }));
+    await conn.query(
+      `with r as (insert into receipt (location_id, supplier_id, status, receiver_name) values ($1, $2, 'draft', 'Old') returning id, location_id)
+       insert into receipt_line (location_id, receipt_id, supplier_item_id, qty_received) select location_id, id, $3, 1 from r`,
+      [ids.siteA, ids.supplierA, supplierItem],
+    );
+    await conn.query(`update receipt set status = 'submitted', received_at = now() - interval '3 days' where receiver_name = 'Old'`);
+    await conn.query(`update stock_count set count_date = count_date - 3, submitted_at = submitted_at - interval '3 days' where location_id = $1`, [ids.siteA]).catch(() => {});
+    await conn.query(`update item set min = 1000 where id = $1`, [item]);
+
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA)); // twice: nothing is doubled
+    expect(await mine("order_not_received")).toMatchObject([{ order_id: order.id, supplier_name: "Test Bakery" }]);
+    expect(await mine("receipt_missing_invoice")).toMatchObject([{ supplier_name: "Test Bakery" }]);
+    expect(await mine("below_par")).toMatchObject([{ item_id: item, minimum: 1000 }]);
+    const listed = await as(ids.counterA, (q) => listAlerts(q, ids.siteA));
+    expect(listed.filter((a) => !a.resolved && a.type === "order_not_received")).toHaveLength(1);
+
+    // Someone from another site gets nothing and changes nothing.
+    await conn.query(`delete from alert where type = 'order_not_received'`);
+    await as(ids.buyerB, (q) => raiseDueAlerts(q, ids.siteA));
+    expect(await mine("order_not_received")).toHaveLength(0);
+    await as(ids.buyerA, (q) => raiseDueAlerts(q, ids.siteA));
+    expect(await mine("order_not_received")).toHaveLength(1);
+
+    // Fix them: receive the order, lower the minimum.
+    await as(ids.buyerA, (q) => submitReceipt(q, ids.siteA, { supplierId: ids.supplierA, orderId: order.id, userId: ids.buyerA, receiverName: "Pat", lines: [] }));
+    await conn.query(`update item set min = 0 where id = $1`, [item]);
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
+    expect(await mine("order_not_received")).toHaveLength(0);
+    expect(await mine("below_par")).toHaveLength(0);
+  });
+
+  it("flags an area that was not counted yesterday, until it is counted", async () => {
+    const dry = (await conn.query(`insert into storage_area (location_id, name) values ($1, 'Dry') returning id`, [ids.siteA])).rows[0].id;
+    await conn.query(`insert into item_storage (location_id, item_id, storage_area_id) values ($1, $2, $3)`, [ids.siteA, ids.itemA, dry]);
+    const addCount = (daysAgo: number) =>
+      conn.query(
+        `insert into stock_count (location_id, storage_area_id, count_type, status, count_date, submitted_at)
+         select $1, $2, 'daily', 'submitted', (now() at time zone l.timezone)::date - $3::int, now() - make_interval(days => $3::int) from location l where l.id = $1`,
+        [ids.siteA, dry, daysAgo],
+      );
+    await addCount(3);
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
+    expect(await mine("missed_count")).toMatchObject([{ area_name: "Dry" }]);
+    await addCount(0);
+    await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
+    expect(await mine("missed_count")).toHaveLength(0);
   });
 });

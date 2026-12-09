@@ -703,6 +703,14 @@ export async function setCreditStatus(q: Queryable, locationId: string, creditId
 
 export type AlertRow = { id: string; type: string; payload: Record<string, unknown>; createdAt: string; resolved: boolean };
 
+/**
+ * Raise (and close) the alerts that depend on the clock or on stock: late orders, deliveries with
+ * no invoice, missed counts, items below minimum. Safe to call as often as you like.
+ */
+export async function raiseDueAlerts(q: Queryable, locationId: string): Promise<void> {
+  await q.query(`select app.raise_due_alerts($1)`, [locationId]);
+}
+
 export function listAlerts(q: Queryable, locationId: string): Promise<AlertRow[]> {
   return rows<AlertRow>(
     q,
