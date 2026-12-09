@@ -229,3 +229,12 @@ Not built yet:
 
 - Read from BUN OS's public sign-in settings (with the publishable key): sign-ups are open, but email auto-confirm is off, so a new sign-up must click the emailed link (or use Google) before the email counts as confirmed. Urbantory only hands out invited roles to a confirmed email, so an outsider cannot register someone's address and take their role. If BUN OS ever turns auto-confirm on, this stops being true.
 - Checked on the live site without signing in: pages redirect to the sign-in page, and "Continue with Google" reaches Google's own sign-in page. The return trip after choosing an account still needs a real person to try it.
+
+## 2026-12-09 — Smaller review items
+
+- **Warm deliveries.** Cold food accepted above 41°F raises a "Cold food arrived warm" alert. 41°F is the usual cold-holding line; frozen food has no separate limit yet. Confirm the figure against the local health code.
+- **Invoice money is for buyers and up.** Counters and receivers can no longer read invoices, invoice lines or credits; the database refuses it.
+- **Waste log.** Anyone at a location can log what was thrown away (item, amount in its base unit, reason). It does not change stock; the next count does. Buyers and up see the dollar value.
+- **Sign-in limit per account** as well as per network address, and the typed email is no longer written to the server log on a failed sign-in. The limit is still held in memory per server.
+- **Orders can be changed until they are sent.** Amounts can be edited or a line removed while an order is waiting for approval or approved. Where the location needs a manager's approval, a buyer's change sends it back for approval.
+- **"All arrived as ordered" was already one tap:** the receiving sheet opens with the ordered amounts filled in.

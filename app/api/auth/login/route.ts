@@ -38,6 +38,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: SIGN_IN_FAILED_MESSAGE }, { status: 401 });
   }
 
+  // A second limit per account, so one address cannot be guessed at from many networks.
+  const perEmail = checkRateLimit(`login-email:${email}`, LOGIN_ATTEMPT_LIMIT, LOGIN_WINDOW_MS);
+  if (!perEmail.ok) {
+    logEvent("login_rate_limited", { ip, scope: "account" });
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Please wait a few minutes and try again." },
+      { status: 429, headers: { "Retry-After": String(perEmail.retryAfterSeconds) } },
+    );
+  }
+
   const supabase = await createBunosClient();
   if (!supabase) {
     return NextResponse.json({ error: "Sign-in is not set up yet." }, { status: 503 });
@@ -46,7 +56,7 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
     // The real reason stays in the server log. The person always sees the same fixed message.
-    logEvent("login_failed", { ip, email, reason: error?.code ?? error?.name ?? "unknown" });
+    logEvent("login_failed", { ip, reason: error?.code ?? error?.name ?? "unknown" });
     return NextResponse.json({ error: SIGN_IN_FAILED_MESSAGE }, { status: 401 });
   }
 

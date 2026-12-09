@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getCountSheet, listWalkOrder, saveWalkOrder, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
+import { getCountSheet, listWalkOrder, saveWalkOrder, updateOrderLines, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
+import { listWaste, logWaste } from "@/lib/waste";
+import { listAlerts } from "@/lib/invoices/data";
 import { getOrderPlan } from "@/lib/order-plan";
 import { getWeeklyFoodCost, saveSalesDay } from "@/lib/recipes/data";
 import { addCredit, addProductFromLine, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
@@ -271,6 +273,56 @@ describe("daily use from counts", () => {
     expect(week.sales).toBeGreaterThanOrEqual(600); // 6 or 7 of those days, depending on the hour the test runs
     expect(week.pct).toBeGreaterThan(9);
     expect(week.pct).toBeLessThan(12);
+  });
+});
+
+describe("smaller review items", () => {
+  it("cold food accepted above 41F raises a warm-delivery alert", async () => {
+    const milk = (await run((q) => saveItem(q, site, { name: "Review Milk", costGroup: "food", requiresTemperature: true, units: [{ unit: "each", factor: 1 }], areaIds: [area1], reviewed: true })))!;
+    const si = await product(milk, "RMK-1");
+    await run((q) => submitReceipt(q, site, { supplierId, orderId: null, userId: me, receiverName: "Pat", lines: [{ supplierItemId: si, qtyReceived: 1, temperatureF: 38 }] }));
+    const count = async () => (await run((q) => listAlerts(q, site))).filter((a) => a.type === "warm_delivery").length;
+    expect(await count()).toBe(0);
+    await run((q) => submitReceipt(q, site, { supplierId, orderId: null, userId: me, receiverName: "Pat", lines: [{ supplierItemId: si, qtyReceived: 1, temperatureF: 47 }] }));
+    expect(await count()).toBe(1);
+  });
+
+  it("counters cannot read invoices or credits; buyers can", async () => {
+    expect((await run((q) => listCredits(q, site))).length).toBeGreaterThan(0);
+    expect(await withUser(conn, ids.counterA, (q) => listCredits(q, site))).toEqual([]);
+    const seen = await withUser(conn, ids.counterA, (q) => q.query("select count(*)::int as n from invoice"));
+    expect((seen.rows[0] as { n: number }).n).toBe(0);
+  });
+
+  it("anyone at the location can log waste; only buyers and up see its value", async () => {
+    const lettuce = await item("Waste Lettuce", [area1]);
+    await product(lettuce, "WLT-1"); // $10 for 10 = $1 each
+    await expect(run((q) => logWaste(q, site, { itemId: lettuce, qty: 0, reason: "spoiled" }))).rejects.toThrow(/how much/);
+    await expect(run((q) => logWaste(q, site, { itemId: lettuce, qty: 2, reason: "bored" }))).rejects.toThrow(/reason/);
+    await withUser(conn, ids.counterA, (q) => logWaste(q, site, { itemId: lettuce, qty: 3, reason: "spoiled", note: "left out overnight" }));
+    const mine = await run((q) => listWaste(q, site, true));
+    expect(mine.rows[0]).toMatchObject({ itemName: "Waste Lettuce", qty: 3, unit: "each", reason: "spoiled", value: 3 });
+    expect(mine.totalValue).toBe(3);
+    expect((await withUser(conn, ids.counterA, (q) => listWaste(q, site, false))).rows[0].value).toBeNull();
+    await expect(withUser(conn, ids.buyerB, (q) => logWaste(q, site, { itemId: lettuce, qty: 1, reason: "spoiled" }))).rejects.toThrow();
+  });
+
+  it("an order can be changed until it is sent", async () => {
+    const a = await item("Edit Order Salt", [area1]);
+    const b = await item("Edit Order Pepper", [area1]);
+    const sa = await product(a, "EOS-1");
+    const sb = await product(b, "EOP-1");
+    const o = await run((q) => createOrder(q, site, { supplierId, lines: [{ supplierItemId: sa, qty: 2 }, { supplierItemId: sb, qty: 1 }] }));
+    const lines = (await run((q) => getOrder(q, site, o.id)))!.lines;
+    const salt = lines.find((l) => l.supplierItemId === sa)!;
+    const pepper = lines.find((l) => l.supplierItemId === sb)!;
+    await run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 5 }, { lineId: pepper.id, qty: 0 }]));
+    const after = (await run((q) => getOrder(q, site, o.id)))!;
+    expect(after.lines.map((l) => [l.itemName, l.qty])).toEqual([["Edit Order Salt", 5]]);
+    await expect(run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 0 }]))).rejects.toThrow(/at least one item/);
+    await expect(withUser(conn, ids.counterA, (q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow();
+    await run((q) => markOrderSent(q, site, o.id, "email"));
+    await expect(run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow(/already gone/);
   });
 });
 

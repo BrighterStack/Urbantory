@@ -857,6 +857,7 @@ export const ALERT_TITLE: Record<string, string> = {
   below_par: "Below par",
   order_not_received: "Order not received",
   shortage: "Short delivery",
+  warm_delivery: "Cold food arrived warm",
   invoice_held: "Invoice needs fixing",
   receipt_missing_invoice: "Delivery with no invoice",
   missed_count: "Missed count",

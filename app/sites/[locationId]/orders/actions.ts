@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { approveOrder, cancelOrder, createOrder, markOrderSent } from "@/lib/data";
+import { approveOrder, cancelOrder, createOrder, markOrderSent, updateOrderLines } from "@/lib/data";
 import { act, siteIdFrom, text, withNotice } from "@/lib/site";
 
 export async function createOrderAction(form: FormData) {
@@ -61,4 +61,17 @@ export async function cancelOrderAction(form: FormData) {
   await change(form, "Order cancelled.", "This order cannot be cancelled.", (q) =>
     cancelOrder(q, locationId, text(form, "orderId")),
   );
+}
+
+export async function updateOrderAction(form: FormData) {
+  const locationId = siteIdFrom(form);
+  const orderId = text(form, "orderId");
+  const path = `/sites/${locationId}/orders/${orderId}`;
+  const lines: { lineId: string; qty: number }[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith("line|") || typeof value !== "string" || value.trim() === "") continue;
+    lines.push({ lineId: name.slice(5), qty: Number(value) });
+  }
+  const status = await act(locationId, path, (q) => updateOrderLines(q, locationId, orderId, lines));
+  redirect(withNotice(path, "ok", status === "pending_approval" ? "Order changed. It needs a manager's approval." : "Order changed."));
 }

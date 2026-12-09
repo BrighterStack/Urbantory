@@ -1,11 +1,11 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SiteShell, buttonClass, cardClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
+import { SiteShell, buttonClass, cardClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
 import { STATUS_LABEL, getOrder, type OrderDetail } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
-import { approveOrderAction, cancelOrderAction, markSentAction } from "../actions";
+import { approveOrderAction, cancelOrderAction, markSentAction, updateOrderAction } from "../actions";
 
 /** The order written out as plain text, for the email or text message to the supplier. */
 function orderText(siteName: string, o: OrderDetail, link: string | null): string {
@@ -92,6 +92,25 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
         </li>
       </ul>
       {o.notes ? <p className="text-sm">Note: {o.notes}</p> : null}
+
+      {canOrder && (o.status === "pending_approval" || o.status === "approved") ? (
+        <details className={cardClass}>
+          <summary className="cursor-pointer font-semibold">Change amounts</summary>
+          <form action={updateOrderAction} className="mt-3 flex flex-col gap-2">
+            {hidden}
+            <p className="text-sm opacity-70">Amounts are in packs. Enter 0 to take an item off the order.</p>
+            {o.lines.map((l) => (
+              <label key={l.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0">{l.itemName}</span>
+                <input name={`line|${l.id}`} type="number" inputMode="decimal" min="0" step="any" required defaultValue={l.qty} className={`${smallInputClass} w-24`} />
+              </label>
+            ))}
+            <button type="submit" className={secondaryButtonClass}>
+              Save changes
+            </button>
+          </form>
+        </details>
+      ) : null}
 
       {o.status === "pending_approval" ? (
         can(site, "manager", "admin") ? (

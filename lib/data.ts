@@ -882,6 +882,54 @@ export async function createOrder(
   return order;
 }
 
+/**
+ * Change the amounts on an order that has not gone to the supplier yet (waiting for approval, or
+ * approved but not sent). An amount of 0 removes the line; at least one line must stay. If the
+ * location needs a manager's approval and the person changing it is not one, the order goes back
+ * to waiting for approval.
+ */
+export async function updateOrderLines(q: Queryable, locationId: string, orderId: string, lines: { lineId: string; qty: number }[]): Promise<OrderStatus> {
+  if (!isUuid(orderId)) throw new UserError("Order not found.");
+  const order = (
+    await rows<{ status: OrderStatus }>(q, `select status::text as status from purchase_order where id = $2 and location_id = $1 for update`, [locationId, orderId])
+  )[0];
+  if (!order) throw new UserError("Order not found.");
+  if (order.status !== "pending_approval" && order.status !== "approved") {
+    throw new UserError("This order has already gone to the supplier, so it cannot be changed here. Cancel it and make a new one.");
+  }
+  const wanted = lines.filter((l) => isUuid(l.lineId) && Number.isFinite(l.qty) && l.qty >= 0 && l.qty < 1e6);
+  const current = await rows<{ id: string }>(q, `select id from purchase_order_line where purchase_order_id = $1 and location_id = $2`, [orderId, locationId]);
+  const byId = new Map(wanted.map((l) => [l.lineId, l.qty]));
+  const kept = current.filter((l) => (byId.get(l.id) ?? 1) > 0);
+  if (kept.length === 0) throw new UserError("An order needs at least one item. Cancel the order instead.");
+  let changed = 0;
+  for (const l of current) {
+    const qty = byId.get(l.id);
+    if (qty == null) continue;
+    const res =
+      qty === 0
+        ? await q.query(`delete from purchase_order_line where id = $1 and purchase_order_id = $2 returning id`, [l.id, orderId])
+        : await q.query(`update purchase_order_line set qty_ordered = $3 where id = $1 and purchase_order_id = $2 and qty_ordered <> $3 returning id`, [l.id, orderId, qty]);
+    changed += res.rows.length;
+  }
+  if (changed === 0) return order.status;
+  const next = (
+    await rows<{ status: OrderStatus }>(
+      q,
+      `update purchase_order po
+       set status = case when l.order_approval = 'manager' and not app.has_role(l.id, '{manager,admin}'::public.app_role[])
+                         then 'pending_approval' else po.status end,
+           approved_by = case when l.order_approval = 'manager' and not app.has_role(l.id, '{manager,admin}'::public.app_role[]) then null else po.approved_by end,
+           approved_at = case when l.order_approval = 'manager' and not app.has_role(l.id, '{manager,admin}'::public.app_role[]) then null else po.approved_at end
+       from location l where l.id = po.location_id and po.id = $2 and po.location_id = $1
+       returning po.status::text as status`,
+      [locationId, orderId],
+    )
+  )[0];
+  if (!next) throw new UserError("Only a buyer, manager or admin can change an order.");
+  return next.status;
+}
+
 export async function approveOrder(q: Queryable, locationId: string, orderId: string): Promise<boolean> {
   const res = await q.query(
     `update purchase_order set status = 'approved', approved_by = (select auth.uid()), approved_at = now()

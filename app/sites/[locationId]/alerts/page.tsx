@@ -15,6 +15,8 @@ function describe(a: AlertRow): string {
       return `${str("description") || "A product"} changed by ${str("change_pct")}% on an invoice.`;
     case "shortage":
       return `${str("short_lines")} line${str("short_lines") === "1" ? " was" : "s were"} short on a delivery.`;
+    case "warm_delivery":
+      return `${str("warm_lines")} cold item${str("warm_lines") === "1" ? "" : "s"} arrived above 41°F (warmest ${str("warmest_f")}°F) and ${str("warm_lines") === "1" ? "was" : "were"} accepted.`;
     case "invoice_held":
       return str("reason") || "An invoice is waiting for someone to fix it.";
     case "order_not_received":

@@ -82,7 +82,7 @@ export function ReceiveForm({
                 ) : null}
                 {l.requiresTemperature ? (
                   <label className="flex-1 text-xs font-medium">
-                    Temperature (°F)
+                    Temperature (°F, cold food 41 or below)
                     <input name={`temp|${key}`} type="number" inputMode="decimal" step="any" className={smallInputClass} />
                   </label>
                 ) : null}
