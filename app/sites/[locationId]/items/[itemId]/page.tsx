@@ -213,7 +213,7 @@ function SupplierItemForm({
       <Field label={`How many ${baseUnit} in one pack`} hint="Used to turn packs into your count unit.">
         <input name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required defaultValue={current?.unitsPerPack ?? ""} className={inputClass} />
       </Field>
-      <div className="flex gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Field label="Price ($)">
           <input name="price" type="number" inputMode="decimal" min="0" step="0.0001" defaultValue={current?.lastPrice ?? ""} className={inputClass} />
         </Field>
