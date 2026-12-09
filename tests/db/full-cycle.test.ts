@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  approveOrder, getOrder, getSiteSummary, listAreas, listItems, markOrderSent, openSupplierOrder,
+  approveOrder, getOrder, getSiteSummary, getSupplierMoney, listSupplierOrders, listAreas, listItems, markOrderSent, openSupplierOrder,
   saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt,
 } from "@/lib/data";
 import { withUser, type Queryable } from "@/lib/db";
@@ -141,6 +141,12 @@ describe("full cycle: new item to stock and reports", () => {
     await run((q) => raiseDueAlerts(q, site));
     const weekly = await run((q) => getWeeklyFoodCost(q, site));
     expect(weekly).toBeDefined();
+    // The supplier page: their orders, what they billed, and the credit they owe.
+    const theirs = await run((q) => listSupplierOrders(q, site, supplierId));
+    expect(theirs.map((o) => [o.id, o.status, o.total])).toEqual([[orderId, "received", 240]]);
+    expect(await run((q) => getSupplierMoney(q, site, supplierId))).toMatchObject({ spend30: 240, invoices30: 1, openCredits: 1, openCreditAmount: 60 });
+    // A counter cannot see invoices, so sees no money.
+    expect(await withUser(conn, ids.counterA, (q) => getSupplierMoney(q, site, supplierId))).toMatchObject({ spend30: 0, invoices30: 0, openCredits: 0 });
     const summary = await run((q) => getSiteSummary(q, site));
     expect(summary.openCredits).toBeGreaterThanOrEqual(1);
   });

@@ -1001,6 +1001,37 @@ export function listOrders(q: Queryable, locationId: string, onlyOpen = false): 
   );
 }
 
+/** A supplier's most recent orders, newest first. */
+export function listSupplierOrders(q: Queryable, locationId: string, supplierId: string, limit = 8): Promise<OrderRow[]> {
+  return rows<OrderRow>(
+    q,
+    `select ${ORDER_ROW} ${ORDER_FROM}
+     where po.location_id = $1 and po.supplier_id = $2 and po.status <> 'cancelled'
+     order by po.created_at desc limit $3`,
+    [locationId, supplierId, Math.min(Math.max(Math.trunc(limit), 1), 50)],
+  );
+}
+
+export type SupplierMoney = { spend30: number; invoices30: number; lastInvoice: string | null; openCredits: number; openCreditAmount: number };
+
+/** What was billed by this supplier in the last 30 days and what they still owe in credits. Empty for people who cannot see invoices. */
+export async function getSupplierMoney(q: Queryable, locationId: string, supplierId: string): Promise<SupplierMoney> {
+  const res = await rows<SupplierMoney>(
+    q,
+    `select
+       coalesce((select sum(i.total) from invoice i where i.location_id = $1 and i.supplier_id = $2 and i.status = 'posted'
+                  and coalesce(i.invoice_date, i.posted_at::date) >= current_date - 29), 0)::float8 as "spend30",
+       (select count(*)::int from invoice i where i.location_id = $1 and i.supplier_id = $2 and i.status = 'posted'
+          and coalesce(i.invoice_date, i.posted_at::date) >= current_date - 29) as "invoices30",
+       (select to_char(max(coalesce(i.invoice_date, i.posted_at::date)), 'Mon FMDD') from invoice i
+         where i.location_id = $1 and i.supplier_id = $2 and i.status = 'posted') as "lastInvoice",
+       (select count(*)::int from credit c where c.location_id = $1 and c.supplier_id = $2 and c.status in ('open', 'requested')) as "openCredits",
+       coalesce((select sum(c.amount) from credit c where c.location_id = $1 and c.supplier_id = $2 and c.status in ('open', 'requested')), 0)::float8 as "openCreditAmount"`,
+    [locationId, supplierId],
+  );
+  return res[0];
+}
+
 export type OrderLine = {
   id: string;
   supplierItemId: string;

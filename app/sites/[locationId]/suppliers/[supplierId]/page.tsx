@@ -2,7 +2,9 @@ import { KeepTyped } from "@/components/keep-typed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, sitePage } from "@/components/ui";
-import { getSupplier, listSupplierItems } from "@/lib/data";
+import { STATUS_LABEL, getSupplier, getSupplierMoney, listSupplierItems, listSupplierOrders } from "@/lib/data";
+import { getOrderPlan } from "@/lib/order-plan";
+import { dayLabel } from "@/lib/ordering";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
 import { saveSupplierAction } from "../actions";
@@ -16,11 +18,21 @@ export default sitePage(async function SupplierPage({
   const { locationId, supplierId } = await params;
   const isNew = supplierId === "new";
   const { site, data } = await loadSite(locationId, async (q) => {
-    if (isNew) return { supplier: null, products: [] };
+    if (isNew) return { supplier: null, products: [], plan: null, orders: [], spend: null };
     const supplier = await getSupplier(q, locationId, supplierId);
-    return { supplier, products: supplier ? await listSupplierItems(q, locationId, supplierId) : [] };
+    if (!supplier) return { supplier, products: [], plan: null, orders: [], spend: null };
+    return {
+      supplier,
+      products: await listSupplierItems(q, locationId, supplierId),
+      plan: supplier.active ? await getOrderPlan(q, locationId, supplierId) : null,
+      orders: await listSupplierOrders(q, locationId, supplierId),
+      spend: await getSupplierMoney(q, locationId, supplierId),
+    };
   });
-  const { supplier: s, products } = data;
+  const { supplier: s, products, plan, orders, spend } = data;
+  const lastOrdered = new Map((plan?.lines ?? []).map((l) => [l.supplierItemId, l]));
+  const needNow = (plan?.lines ?? []).filter((l) => l.suggested > 0).length;
+  const seesMoney = can(site, "buyer", "manager", "admin");
   if (!isNew && !s) notFound();
   const canEdit = can(site, "buyer", "manager", "admin");
   const base = `/sites/${site.locationId}`;
@@ -32,6 +44,62 @@ export default sitePage(async function SupplierPage({
       query={await searchParams}
       back={{ href: `${base}/suppliers`, label: "Suppliers" }}
     >
+      {s && plan ? (
+        <section className="grid grid-cols-2 gap-2 text-sm">
+          <div className={cardClass}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Next order</p>
+            <p className="text-base font-semibold">{plan.schedule.orderInDays === 0 ? "Today" : dayLabel(plan.schedule.orderDate)}</p>
+            <p className="text-muted">{s.cutoffTime ? `by ${s.cutoffTime}` : "no cutoff set"}</p>
+          </div>
+          <div className={cardClass}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">It would arrive</p>
+            <p className="text-base font-semibold">{dayLabel(plan.schedule.deliveryDate)}</p>
+            <p className="text-muted">then {dayLabel(plan.schedule.nextDeliveryDate)}</p>
+          </div>
+          <div className={cardClass}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Last order</p>
+            <p className="text-base font-semibold">{orders[0] ? orders[0].createdAt : "None yet"}</p>
+            <p className="text-muted">{orders[0] ? `${money(orders[0].total)} · ${orders[0].isLate ? "late" : STATUS_LABEL[orders[0].status].toLowerCase()}` : "—"}</p>
+          </div>
+          <div className={cardClass}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">{seesMoney ? "Billed, last 30 days" : "Needs ordering"}</p>
+            <p className="text-base font-semibold">{seesMoney && spend ? money(spend.spend30) : needNow}</p>
+            <p className="text-muted">
+              {seesMoney && spend
+                ? `${spend.invoices30} invoice${spend.invoices30 === 1 ? "" : "s"}${spend.openCredits ? ` · ${money(spend.openCreditAmount)} in credits owed` : ""}`
+                : "items"}
+            </p>
+          </div>
+          {canEdit && needNow > 0 ? (
+            <Link href={`${base}/orders/new/${s.id}`} className={`${buttonClass} col-span-2 text-center`}>
+              {needNow} item{needNow === 1 ? "" : "s"} to order from them
+            </Link>
+          ) : null}
+        </section>
+      ) : null}
+
+      {s && orders.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Recent orders</h2>
+          <ul className="rows">
+            {orders.map((o) => (
+              <li key={o.id}>
+                <Link href={`${base}/orders/${o.id}`} className={`${cardClass} flex items-center justify-between gap-3`}>
+                  <span className="flex flex-col">
+                    <span className="font-medium">{o.createdAt}</span>
+                    <span className="text-sm opacity-70">
+                      {o.lineCount} line{o.lineCount === 1 ? "" : "s"} · {money(o.total)}
+                      {o.expectedDate ? ` · due ${o.expectedDate}` : ""}
+                    </span>
+                  </span>
+                  <span className={`text-right text-sm font-semibold ${o.isLate ? "text-red-600 dark:text-red-400" : ""}`}>{o.isLate ? "Late" : STATUS_LABEL[o.status]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <form action={saveSupplierAction} className={`${cardClass} flex flex-col gap-4`}>
         <KeepTyped id="supplier" />
         <input type="hidden" name="locationId" value={site.locationId} />
@@ -113,6 +181,14 @@ export default sitePage(async function SupplierPage({
                     {money(p.lastPrice)}
                     {p.pricedBy === "weight" ? " per lb" : " per pack"}
                   </span>
+                  {lastOrdered.get(p.id) ? (
+                    <span className="text-sm opacity-70">
+                      {lastOrdered.get(p.id)!.lastOrder
+                        ? `Last ordered ${lastOrdered.get(p.id)!.lastOrder!.date}: ${qty(lastOrdered.get(p.id)!.lastOrder!.qty)} pack${lastOrdered.get(p.id)!.lastOrder!.qty === 1 ? "" : "s"}`
+                        : "Never ordered"}
+                      {lastOrdered.get(p.id)!.counted ? ` · ${qty(lastOrdered.get(p.id)!.onHand)} on hand` : ""}
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             ))}

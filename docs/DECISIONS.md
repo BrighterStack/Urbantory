@@ -264,3 +264,9 @@ Not built yet:
 
 - `tests/db/full-cycle.test.ts` walks one product through the whole app in order: new item, count, order sheet, order, supplier link, short delivery, invoice, credit, recipe cost, food cost report, next count.
 - It found one mismatch: the food cost headline subtracted credits but "top spend" showed the full billed amount. Top spend now subtracts credits too, so the two agree.
+
+## 2026-12-09 — Supplier page shows the schedule and history, not just settings
+
+- The top of a supplier's page shows the next order day and cutoff, when that order would arrive and the delivery after it, the last order, and (for buyers and up) what they billed in the last 30 days and credits they still owe. Counters see how many items need ordering instead of money.
+- Below that: their recent orders, then each product with when it was last ordered, how many packs, and what is on hand.
+- Delivery days are still worked out from order days + days until delivery; there is no separate list of delivery days to keep in step.
