@@ -7,18 +7,8 @@ import { PGlite } from "@electric-sql/pglite";
 
 const MIGRATIONS_DIR = path.join(process.cwd(), "supabase", "migrations");
 
-// The few things Supabase provides that the migrations rely on.
-const SUPABASE_STUB = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  create schema auth;
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  grant usage on schema auth to anon, authenticated;
-  grant usage on schema public to anon, authenticated;
-`;
+// The few things Supabase provides that the migrations rely on (same file the Railway database uses).
+const SUPABASE_STUB = readFileSync(path.join(process.cwd(), "db", "postgres-compat.sql"), "utf8");
 
 export const ids = {
   entity: "00000000-0000-0000-0000-0000000000e1",

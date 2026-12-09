@@ -26,3 +26,10 @@ Short log of design choices. Newest at the bottom. Product decisions that were a
 ## 2026-12-09 — Supplier codes
 
 - **Prefix removal is per supplier and never guessed.** An exact match (after dropping punctuation, case and leading zeros) always wins. A supplier's known prefixes (`supplier.code_prefixes`) are only tried when there is no exact match, and if that gives more than one answer the line goes to review.
+
+## 2026-12-09 — Database on Railway for now
+
+- **Postgres on Railway first, Supabase later.** Decided to start on a Railway Postgres database (project Urbantory) and pivot to Supabase when ready. The migration files in `supabase/migrations` are the single source for both.
+- **`db/postgres-compat.sql` fills the gap.** The migrations expect a few things Supabase provides (the `authenticated` role, `auth.uid()`). On Railway this small file creates stand-ins. It must not be run on Supabase.
+- **The Railway database stays private.** No public address was switched on. `npm run db:migrate` runs the SQL inside the database container through `railway ssh`, and records which files have run in `migrate_meta.applied`.
+- **What the move to Supabase involves:** apply the same migrations with Supabase tooling, copy the data across, and retire `db/postgres-compat.sql` and `scripts/db-migrate.mjs`. Sign-in, file storage and per-user security in the app should be built on Supabase, not on Railway, so they are not built twice.
