@@ -66,3 +66,11 @@ Not built yet:
 - **A waiting grant is only picked up for an email BUN OS has confirmed** (the person clicked a confirmation link, or used Google). This matters because BUN OS's Supabase lets anyone register; without the check, a stranger could register an invited person's address and take their role. It relies on "confirm email" staying switched on in BUN OS's Supabase.
 - **A site always keeps at least one admin who can sign in.** The database refuses to remove the last one.
 - **Changes on the Manage page run as the signed-in person**, so the database itself refuses them unless that person is an admin of that site.
+
+## 2026-12-09 — First working screens (catalog, count, order, receive)
+
+- Stock on hand = the latest finished count per storage area, plus everything received since (refused lines never count). No "used" yet; that arrives with recipes.
+- Orders, receipts and counts are written by form actions that run as the signed-in person, so the database's own rules decide what each role may do.
+- Submitting a receipt closes its order, turns refused lines into credits and raises a shortage alert, all inside the database (migration 0006). A submitted receipt cannot be edited.
+- Sending a PO currently opens the buyer's own email or text app with the order written out, then they mark it sent. Sending from the app with a tracked link comes later.
+- Not built yet: photos at the door, offline counting, invoices, recipes and food cost.

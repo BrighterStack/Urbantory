@@ -69,14 +69,12 @@ async function HomeContent() {
                   <div className="font-medium">{site.name}</div>
                   <div className="text-sm capitalize opacity-70">{site.roles.join(", ")}</div>
                 </div>
-                {site.roles.includes("admin") ? (
-                  <Link
-                    href={`/sites/${locationId}`}
-                    className="rounded-lg border border-black/20 px-3 py-2 text-sm dark:border-white/20"
-                  >
-                    Manage
-                  </Link>
-                ) : null}
+                <Link
+                  href={`/sites/${locationId}`}
+                  className="rounded-lg bg-foreground px-4 py-2 text-sm font-semibold text-background"
+                >
+                  Open
+                </Link>
               </li>
             ))}
           </ul>

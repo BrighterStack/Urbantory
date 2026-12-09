@@ -1,0 +1,107 @@
+import { Field, buttonClass, cardClass, inputClass, qty, smallInputClass } from "@/components/ui";
+import type { ReceiveSheetLine } from "@/lib/data";
+import { submitReceiptAction } from "./actions";
+
+const PROBLEM_LABEL: Record<string, string> = {
+  short: "Short",
+  damaged: "Damaged",
+  wrong_item: "Wrong item",
+  substitution: "Substitution",
+  refused: "Refused (sent back)",
+};
+
+/** The door-receiving sheet. With an order, amounts start as ordered; tap to change. */
+export function ReceiveForm({
+  locationId,
+  supplierId,
+  orderId,
+  lines,
+  defaultReceiver,
+}: {
+  locationId: string;
+  supplierId: string;
+  orderId: string | null;
+  lines: ReceiveSheetLine[];
+  defaultReceiver: string;
+}) {
+  return (
+    <form action={submitReceiptAction} className="flex flex-col gap-3">
+      <input type="hidden" name="locationId" value={locationId} />
+      <input type="hidden" name="supplierId" value={supplierId} />
+      {orderId ? <input type="hidden" name="orderId" value={orderId} /> : null}
+      <p className="text-sm opacity-70">
+        {orderId
+          ? "Amounts are filled in as ordered. Change any that are different. Amounts are in packs."
+          : "Enter the packs delivered for each product. Leave the rest blank."}
+      </p>
+      <ul className="flex flex-col gap-2">
+        {lines.map((l) => {
+          const key = l.orderLineId ?? l.supplierItemId;
+          return (
+            <li key={key} className={`${cardClass} flex flex-col gap-2`}>
+              <input type="hidden" name={`si|${key}`} value={l.supplierItemId} />
+              {l.orderLineId ? <input type="hidden" name={`ol|${key}`} value={l.orderLineId} /> : null}
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium">{l.itemName}</span>
+                  <span className="text-sm opacity-70">
+                    {l.description}
+                    {l.packDescription ? ` · ${l.packDescription}` : ""}
+                    {l.qtyOrdered != null ? ` · ordered ${qty(l.qtyOrdered)}` : ""}
+                  </span>
+                </span>
+                <label className="w-20 shrink-0 text-xs font-medium">
+                  Packs
+                  <input
+                    name={`recv|${key}`}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    defaultValue={l.qtyOrdered ?? ""}
+                    className={`${smallInputClass} text-lg`}
+                  />
+                </label>
+              </div>
+              <div className="flex gap-2">
+                {l.isCatchWeight ? (
+                  <label className="flex-1 text-xs font-medium">
+                    Actual weight (lb)
+                    <input name={`wt|${key}`} type="number" inputMode="decimal" min="0" step="any" className={smallInputClass} />
+                  </label>
+                ) : null}
+                {l.requiresTemperature ? (
+                  <label className="flex-1 text-xs font-medium">
+                    Temperature (°F)
+                    <input name={`temp|${key}`} type="number" inputMode="decimal" step="any" className={smallInputClass} />
+                  </label>
+                ) : null}
+                <label className="flex-1 text-xs font-medium">
+                  Problem
+                  <select name={`prob|${key}`} defaultValue="" className={smallInputClass}>
+                    <option value="">None</option>
+                    {Object.entries(PROBLEM_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="text-xs font-medium">
+                Note (if there is a problem)
+                <input name={`note|${key}`} maxLength={200} className={smallInputClass} />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <Field label="Received by">
+        <input name="receiverName" required maxLength={80} defaultValue={defaultReceiver} className={inputClass} />
+      </Field>
+      <button type="submit" className={`${buttonClass} sticky bottom-3`}>
+        Submit delivery
+      </button>
+    </form>
+  );
+}

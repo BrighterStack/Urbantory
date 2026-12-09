@@ -1,0 +1,36 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { PROBLEMS, isUuid, submitReceipt, type Problem, type ReceiveLineInput } from "@/lib/data";
+import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
+
+export async function submitReceiptAction(form: FormData) {
+  const locationId = siteIdFrom(form);
+  const supplierId = text(form, "supplierId");
+  const orderId = text(form, "orderId") || null;
+  const base = `/sites/${locationId}/receive`;
+  const backTo = orderId ? `${base}/order/${orderId}` : `${base}/supplier/${supplierId}`;
+
+  // Each line's fields share a key: "si|<key>" holds its supplier item, "recv|<key>" the amount, and so on.
+  const lines: ReceiveLineInput[] = [];
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith("si|") || typeof value !== "string" || !isUuid(value)) continue;
+    const key = name.slice(3);
+    const problem = text(form, `prob|${key}`) as Problem;
+    const orderLineId = text(form, `ol|${key}`);
+    lines.push({
+      supplierItemId: value,
+      orderLineId: isUuid(orderLineId) ? orderLineId : null,
+      qtyReceived: num(form, `recv|${key}`),
+      weightLb: num(form, `wt|${key}`),
+      temperatureF: num(form, `temp|${key}`),
+      problem: PROBLEMS.includes(problem) ? problem : null,
+      note: text(form, `note|${key}`),
+    });
+  }
+
+  await act(locationId, backTo, (q, user) =>
+    submitReceipt(q, locationId, { supplierId, orderId, userId: user.id, receiverName: text(form, "receiverName"), lines }),
+  );
+  redirect(withNotice(base, "ok", "Delivery received. Stock has been updated."));
+}

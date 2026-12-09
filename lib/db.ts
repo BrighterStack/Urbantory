@@ -85,14 +85,29 @@ export async function claimRoles(
 export const ROLES = ["counter", "receiver", "buyer", "manager", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
-export type SiteInfo = { locationId: string; name: string; entityId: string; entityName: string; isAdmin: boolean };
+export type SiteInfo = {
+  locationId: string;
+  name: string;
+  entityId: string;
+  entityName: string;
+  isAdmin: boolean;
+  /** The signed-in person's own roles at this site. */
+  roles: Role[];
+};
+
+/** True if the person holds any of these roles at the site. For showing or hiding screens; the database decides for real. */
+export function can(site: SiteInfo, ...roles: Role[]): boolean {
+  return site.roles.some((r) => roles.includes(r));
+}
 
 /** A site the person belongs to, or null (not a member, or no such site: the rules hide it either way). */
 export async function getSite(q: Queryable, locationId: string): Promise<SiteInfo | null> {
   if (!UUID.test(locationId)) return null;
   const res = await q.query(
     `select l.id as "locationId", l.name, e.id as "entityId", e.name as "entityName",
-            app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin"
+            app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin",
+            coalesce((select array_agg(ur.role::text) from user_role ur
+                      where ur.location_id = l.id and ur.user_id = (select auth.uid())), '{}') as roles
      from location l join entity e on e.id = l.entity_id
      where l.id = $1`,
     [locationId],

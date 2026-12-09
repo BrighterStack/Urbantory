@@ -11,7 +11,7 @@ import { ROLES, asUser, grantRole, renameSite, revokeRole, type Role } from "@/l
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function back(locationId: string, kind: "ok" | "error", message: string): never {
-  redirect(`/sites/${locationId}?${kind}=${encodeURIComponent(message)}`);
+  redirect(`/sites/${locationId}/manage?${kind}=${encodeURIComponent(message)}`);
 }
 
 function siteId(formData: FormData): string {
