@@ -43,7 +43,7 @@ export function ImportForm({ locationId, template }: { locationId: string; templ
         <p role="status" className="rounded-lg bg-green-600/10 p-3 text-sm text-green-800 dark:text-green-300">
           Imported. {state.done.itemsAdded} new items ({state.done.itemsKept} already there and left alone), {state.done.suppliersAdded} new suppliers,{" "}
           {state.done.productsAdded} supplier products added and {state.done.productsUpdated} updated.
-          {state.done.skipped ? ` ${state.done.skipped} rows were left out. They are listed below.` : ""} New items are marked "not reviewed" until someone checks them.
+          {state.done.skipped ? ` ${state.done.skipped} rows were left out. They are listed below.` : ""} New items are marked &quot;not reviewed&quot; until someone checks them.
         </p>
       ) : null}
       {c ? (
