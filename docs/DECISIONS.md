@@ -241,7 +241,7 @@ Not built yet:
 
 ## 2026-12-09 — Waste log removed
 
-- The waste log screen, its menu link and its code were removed the same day at Jack's request. The empty `waste_log` table is still in the database; dropping it needs a yes first (schema drops are asked about).
+- The waste log screen, its menu link and its code were removed the same day at Jack's request. The empty `waste_log` table was dropped too, once Jack said yes.
 
 ## 2026-12-09 — A new order starts from what is needed, not from a supplier
 
