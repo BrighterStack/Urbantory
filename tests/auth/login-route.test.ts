@@ -68,14 +68,16 @@ describe("POST /api/auth/login", () => {
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
 
-  it("blocks an address after 10 tries", async () => {
+  it("blocks an address after 10 tries, and the account from anywhere", async () => {
     signInWithPassword.mockResolvedValue({ data: { user: null }, error: { message: "nope" } });
-    for (let i = 0; i < 10; i++) expect((await POST(request({ email: "a@b.co", password: "x" }))).status).toBe(401);
-    const blocked = await POST(request({ email: "a@b.co", password: "x" }));
+    for (let i = 0; i < 10; i++) expect((await POST(request({ email: "guessed@b.co", password: "x" }))).status).toBe(401);
+    const blocked = await POST(request({ email: "guessed@b.co", password: "x" }));
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
-    const other = await POST(request({ email: "a@b.co", password: "x" }, { "x-forwarded-for": "198.51.100.9" }));
-    expect(other.status).toBe(401);
+    // The same account from another network is blocked too; a different account from there is not.
+    const elsewhere = { "x-forwarded-for": "198.51.100.9" };
+    expect((await POST(request({ email: "guessed@b.co", password: "x" }, elsewhere))).status).toBe(429);
+    expect((await POST(request({ email: "someone-else@b.co", password: "x" }, elsewhere))).status).toBe(401);
   });
 
   it("says so plainly when sign-in has not been set up", async () => {
