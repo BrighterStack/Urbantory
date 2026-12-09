@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Empty, SiteShell, cardClass, money, sitePage } from "@/components/ui";
+import { Empty, SiteShell, buttonClass, cardClass, money, sitePage } from "@/components/ui";
 import { STATUS_LABEL, listOrders, listSuppliers } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
@@ -17,20 +17,28 @@ export default sitePage(async function OrdersPage({ params, searchParams }: Page
     <SiteShell site={site} title="Orders" query={await searchParams}>
       {canOrder ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Start an order</h2>
+          <Link href={`${base}/new`} className={`${buttonClass} text-center`}>
+            New order
+          </Link>
+          <p className="text-sm opacity-70">Starts from what needs ordering across every supplier, then makes one order per supplier.</p>
           {data.suppliers.length === 0 ? <Empty>Add a supplier first.</Empty> : null}
-          <ul className="grid grid-cols-2 gap-2">
-            {data.suppliers.map((s) => (
-              <li key={s.id}>
-                <Link href={`${base}/new/${s.id}`} className={`${cardClass} flex h-full flex-col hover:bg-black/5 dark:hover:bg-white/10`}>
-                  <span className="font-medium">{s.name}</span>
-                  <span className="text-sm opacity-70">
-                    {s.itemCount} product{s.itemCount === 1 ? "" : "s"}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {data.suppliers.length > 0 ? (
+            <details>
+              <summary className="cursor-pointer text-sm underline">Or order from one supplier</summary>
+              <ul className="mt-2 grid grid-cols-2 gap-2">
+                {data.suppliers.map((s) => (
+                  <li key={s.id}>
+                    <Link href={`${base}/new/${s.id}`} className={`${cardClass} flex h-full flex-col hover:bg-black/5 dark:hover:bg-white/10`}>
+                      <span className="font-medium">{s.name}</span>
+                      <span className="text-sm opacity-70">
+                        {s.itemCount} product{s.itemCount === 1 ? "" : "s"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
       ) : (
         <p className="text-sm opacity-70">Only a buyer, manager or admin can place orders.</p>

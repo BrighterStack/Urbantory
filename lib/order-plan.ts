@@ -1,4 +1,4 @@
-import { getOrderSheet, getSupplier, type OrderSheetLine, type Supplier } from "./data";
+import { UserError, createOrder, getOrderSheet, getSupplier, isUuid, listSuppliers, type OrderSheetLine, type Supplier } from "./data";
 import type { Queryable } from "./db";
 import { deliverySchedule, orderNeed, priceChangePct, type Need, type Schedule } from "./ordering";
 
@@ -188,4 +188,80 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
     };
   });
   return { supplier, schedule, lines };
+}
+
+// ---- One order sheet across every supplier -----------------------------------
+
+export type SheetLine = PlanLine & { supplierId: string; supplierName: string; deliveryDate: string };
+export type OrderSheet = {
+  lines: SheetLine[];
+  suppliers: { id: string; name: string; deliveryDate: string; orderDate: string; orderInDays: number; minimumOrder: number | null; needed: number; suggestedTotal: number }[];
+};
+
+/**
+ * Everything that can be ordered, from every active supplier, on one sheet: what needs ordering
+ * first. An item sold by several suppliers is only filled in on its usual supplier's row, so a
+ * shortfall is suggested once. The buyer starts from what the kitchen needs, not from a supplier.
+ */
+export async function getOrderSheetAll(q: Queryable, locationId: string): Promise<OrderSheet> {
+  const suppliers = (await listSuppliers(q, locationId)).filter((s) => s.active);
+  const sheet: OrderSheet = { lines: [], suppliers: [] };
+  for (const s of suppliers) {
+    const plan = await getOrderPlan(q, locationId, s.id);
+    if (!plan || plan.lines.length === 0) continue;
+    const packCostOf = (l: PlanLine) => (l.lastPrice == null ? 0 : l.pricedBy === "weight" ? l.lastPrice * l.unitsPerPack : l.lastPrice);
+    const needed = plan.lines.filter((l) => l.suggested > 0);
+    sheet.suppliers.push({
+      id: s.id,
+      name: s.name,
+      deliveryDate: plan.schedule.deliveryDate,
+      orderDate: plan.schedule.orderDate,
+      orderInDays: plan.schedule.orderInDays,
+      minimumOrder: plan.supplier.minimumOrder,
+      needed: needed.length,
+      suggestedTotal: Math.round(needed.reduce((sum, l) => sum + l.suggested * packCostOf(l), 0) * 100) / 100,
+    });
+    for (const l of plan.lines) sheet.lines.push({ ...l, supplierId: s.id, supplierName: s.name, deliveryDate: plan.schedule.deliveryDate });
+  }
+  // What needs ordering first (most urgent on top), then everything else by name.
+  const rank = (l: SheetLine) => (l.runsShort && l.suggested > 0 ? 0 : l.suggested > 0 ? 1 : 2);
+  sheet.lines.sort((a, b) => rank(a) - rank(b) || a.itemName.localeCompare(b.itemName) || a.supplierName.localeCompare(b.supplierName));
+  return sheet;
+}
+
+/**
+ * Turn the filled-in sheet into orders: one per supplier, each with that supplier's next delivery
+ * date. All of them are created, or none.
+ */
+export async function createOrdersFromSheet(
+  q: Queryable,
+  locationId: string,
+  lines: { supplierItemId: string; qty: number }[],
+): Promise<{ id: string; supplierName: string; status: string }[]> {
+  const wanted = lines.filter((l) => isUuid(l.supplierItemId) && Number.isFinite(l.qty) && l.qty > 0);
+  if (wanted.length === 0) throw new UserError("Enter an amount for at least one item.");
+  const owners = (
+    await q.query(
+      `select si.id, si.supplier_id as "supplierId", s.name as "supplierName"
+       from supplier_item si join supplier s on s.id = si.supplier_id and s.active
+       where si.location_id = $1 and si.active and si.id = any($2::uuid[])`,
+      [locationId, wanted.map((l) => l.supplierItemId)],
+    )
+  ).rows as { id: string; supplierId: string; supplierName: string }[];
+  const ownerOf = new Map(owners.map((o) => [o.id, o]));
+  const bySupplier = new Map<string, { name: string; lines: { supplierItemId: string; qty: number }[] }>();
+  for (const l of wanted) {
+    const owner = ownerOf.get(l.supplierItemId);
+    if (!owner) throw new UserError("One of those products is no longer available. Reload the page and try again.");
+    const group = bySupplier.get(owner.supplierId) ?? { name: owner.supplierName, lines: [] };
+    group.lines.push(l);
+    bySupplier.set(owner.supplierId, group);
+  }
+  const created: { id: string; supplierName: string; status: string }[] = [];
+  for (const [supplierId, group] of [...bySupplier].sort((a, b) => a[1].name.localeCompare(b[1].name))) {
+    const plan = await getOrderPlan(q, locationId, supplierId);
+    const order = await createOrder(q, locationId, { supplierId, lines: group.lines, expectedDate: plan?.schedule.deliveryDate ?? null });
+    created.push({ id: order.id, supplierName: group.name, status: order.status });
+  }
+  return created;
 }

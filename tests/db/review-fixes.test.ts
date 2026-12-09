@@ -4,7 +4,7 @@ import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/l
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
 import { listAlerts } from "@/lib/invoices/data";
-import { getOrderPlan } from "@/lib/order-plan";
+import { createOrdersFromSheet, getOrderPlan, getOrderSheetAll } from "@/lib/order-plan";
 import { getWeeklyFoodCost, saveSalesDay } from "@/lib/recipes/data";
 import { addCredit, addProductFromLine, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
@@ -309,6 +309,38 @@ describe("smaller review items", () => {
     await expect(withUser(conn, ids.counterA, (q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow();
     await run((q) => markOrderSent(q, site, o.id, "email"));
     await expect(run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow(/already gone/);
+  });
+});
+
+describe("one order sheet across every supplier", () => {
+  it("lists what needs ordering first and makes one order per supplier", async () => {
+    const dairy = (await run((q) => saveSupplier(q, site, { name: "Sheet Test Dairy", orderDays: [], active: true })))!;
+    const paper = (await run((q) => saveSupplier(q, site, { name: "Sheet Test Paper", orderDays: [], active: true })))!;
+    const cream = await item("Sheet Cream", [area1], { par: 30 });
+    const cups = await item("Sheet Cups", [area1], { par: 5 });
+    const sell = (itemId: string, supplier: string, code: string) =>
+      run((q) => saveSupplierItem(q, site, { itemId, supplierId: supplier, code, description: code + " product", unitsPerPack: 10, pricedBy: "pack", price: 10 })) as Promise<string>;
+    const creamSi = await sell(cream, dairy, "SC-1");
+    const cupsSi = await sell(cups, paper, "SP-1");
+    await count(area1, [{ itemId: cream, qty: { each: 4 } }, { itemId: cups, qty: { each: 50 } }]);
+
+    const sheet = await run((q) => getOrderSheetAll(q, site));
+    const creamLine = sheet.lines.find((l) => l.supplierItemId === creamSi)!;
+    const cupsLine = sheet.lines.find((l) => l.supplierItemId === cupsSi)!;
+    expect(creamLine).toMatchObject({ supplierName: "Sheet Test Dairy", suggested: 3 }); // 26 short, packs of 10
+    expect(cupsLine.suggested).toBe(0);
+    expect(sheet.lines.indexOf(creamLine)).toBeLessThan(sheet.lines.indexOf(cupsLine));
+    expect(sheet.suppliers.find((s) => s.id === dairy)).toMatchObject({ needed: 1, suggestedTotal: 30 });
+
+    await expect(run((q) => createOrdersFromSheet(q, site, []))).rejects.toThrow(/at least one item/);
+    await expect(withUser(conn, ids.counterA, (q) => createOrdersFromSheet(q, site, [{ supplierItemId: creamSi, qty: 1 }]))).rejects.toThrow();
+    const made = await run((q) => createOrdersFromSheet(q, site, [{ supplierItemId: creamSi, qty: 3 }, { supplierItemId: cupsSi, qty: 2 }]));
+    expect(made.map((o) => o.supplierName)).toEqual(["Sheet Test Dairy", "Sheet Test Paper"]);
+    const first = (await run((q) => getOrder(q, site, made[0].id)))!;
+    expect(first.lines.map((l) => [l.itemName, l.qty])).toEqual([["Sheet Cream", 3]]);
+    expect(first.expectedDate).not.toBeNull();
+    // What is now on order is not suggested again.
+    expect((await run((q) => getOrderSheetAll(q, site))).lines.find((l) => l.supplierItemId === creamSi)!.suggested).toBe(0);
   });
 });
 

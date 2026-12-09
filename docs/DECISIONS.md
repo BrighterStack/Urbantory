@@ -242,3 +242,9 @@ Not built yet:
 ## 2026-12-09 — Waste log removed
 
 - The waste log screen, its menu link and its code were removed the same day at Jack's request. The empty `waste_log` table is still in the database; dropping it needs a yes first (schema drops are asked about).
+
+## 2026-12-09 — A new order starts from what is needed, not from a supplier
+
+- "New order" opens one sheet across every supplier: items that need ordering are filled in at the top (most urgent first), and anything else can be found with search. Submitting makes one order per supplier, each with that supplier's next delivery date. All are created, or none.
+- A summary at the top shows, per supplier, how many items, when to order, when it arrives, the rough total, and a warning when it is below their minimum.
+- Ordering from a single supplier is still there, tucked under "Or order from one supplier".
