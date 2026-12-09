@@ -90,6 +90,8 @@ export async function saveSettingsAction(formData: FormData) {
   };
   const threshold = number("invoiceApprovalThreshold");
   const jump = number("priceJumpPct");
+  const day = number("weeklyCountDay");
+  if (day != null && !(Number.isInteger(day) && day >= 0 && day <= 6)) back(locationId, "error", "Choose a day for the weekly count.");
   if (!orderApproval || !invoicePosting) back(locationId, "error", "Choose an option for each setting.");
   if (invoicePosting === "approve_above_amount" && !(threshold != null && threshold > 0)) {
     back(locationId, "error", "Enter the dollar amount above which an invoice needs a manager.");
@@ -99,7 +101,7 @@ export async function saveSettingsAction(formData: FormData) {
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));

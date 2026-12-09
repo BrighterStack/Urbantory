@@ -174,6 +174,18 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   <input name="priceJumpPct" type="number" inputMode="decimal" min="1" max="500" step="any" placeholder="10" defaultValue={settings.priceJumpPct ?? ""} className={inputClass} />
                   <span className="text-xs font-normal opacity-70">Flag an invoice price that moves more than this. An item can have its own.</span>
                 </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Weekly full count
+                  <select name="weeklyCountDay" defaultValue={settings.weeklyCountDay ?? ""} className={inputClass}>
+                    <option value="">No weekly full count</option>
+                    {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => (
+                      <option key={d} value={i}>
+                        Every {d}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-xs font-normal opacity-70">On that day the Count screen asks for every area.</span>
+                </label>
                 <button type="submit" className="rounded-lg bg-foreground px-4 py-3 font-semibold text-background">
                   Save settings
                 </button>

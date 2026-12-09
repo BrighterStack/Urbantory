@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   closeMonth,
+  isWeeklyCountDay,
   importCatalog,
   comparePrices,
   findCountGaps,
@@ -240,7 +241,7 @@ describe("smaller rules", () => {
   });
 
   it("site settings: only an admin can change them, and the change is in the history for managers only", async () => {
-    const wanted = { orderApproval: "manager", invoicePosting: "approve_above_amount", invoiceApprovalThreshold: 500, priceJumpPct: 7.5 } as const;
+    const wanted = { orderApproval: "manager", invoicePosting: "approve_above_amount", invoiceApprovalThreshold: 500, priceJumpPct: 7.5, weeklyCountDay: null } as const;
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(false);
     await conn.query(`insert into user_role (location_id, user_id, role) values ($1, $2, 'admin')`, [ids.siteA, ids.managerA]);
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(true);
@@ -283,5 +284,22 @@ describe("catalog import", () => {
     await expect(as(ids.counterA, (q) => importCatalog(q, ids.siteA, rows))).rejects.toThrow();
     await expect(as(ids.buyerB, (q) => importCatalog(q, ids.siteA, rows))).rejects.toThrow();
     expect((await conn.query(`select count(*)::int as n from item where name = 'Sneaky Item'`)).rows[0].n).toBe(0);
+  });
+});
+
+describe("weekly full count", () => {
+  it("a count on the site's weekly day is saved as a weekly count, other days as daily", async () => {
+    const today = (await conn.query(`select extract(dow from now() at time zone timezone)::int as d from location where id = $1`, [ids.siteA])).rows[0].d as number;
+    const count = async () => {
+      await as(ids.counterA, (q) => submitCount(q, ids.siteA, { areaId: ids.areaA, userId: ids.counterA, clientId: crypto.randomUUID(), entries: [{ itemId: item, qty: { each: 1 } }] }));
+      return (await conn.query(`select count_type::text as t from stock_count where location_id = $1 order by submitted_at desc, id desc limit 1`, [ids.siteA])).rows[0].t;
+    };
+    await conn.query(`update location set weekly_count_dow = $2 where id = $1`, [ids.siteA, (today + 1) % 7]);
+    expect(await as(ids.counterA, (q) => isWeeklyCountDay(q, ids.siteA))).toBe(false);
+    expect(await count()).toBe("daily");
+    await conn.query(`update location set weekly_count_dow = $2 where id = $1`, [ids.siteA, today]);
+    expect(await as(ids.counterA, (q) => isWeeklyCountDay(q, ids.siteA))).toBe(true);
+    expect(await count()).toBe("weekly");
+    await conn.query(`update location set weekly_count_dow = null where id = $1`, [ids.siteA]);
   });
 });

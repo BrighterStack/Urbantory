@@ -2,20 +2,29 @@ import Link from "next/link";
 import { WaitingCounts } from "@/components/count-form";
 import { KeepCountsOffline } from "@/components/offline-counts";
 import { Empty, SiteShell, cardClass, secondaryButtonClass, sitePage } from "@/components/ui";
-import { listAreas } from "@/lib/data";
+import { isWeeklyCountDay, listAreas } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
 import { closeMonthAction } from "./actions";
 
 export default sitePage(async function CountPage({ params, searchParams }: PageProps<"/sites/[locationId]/count">) {
   const { locationId } = await params;
-  const { site, data } = await loadSite(locationId, (q) => listAreas(q, locationId));
-  const areas = data.filter((a) => a.active);
+  const { site, data: loaded } = await loadSite(locationId, async (q) => ({ areas: await listAreas(q, locationId), weekly: await isWeeklyCountDay(q, locationId) }));
+  const areas = loaded.areas.filter((a) => a.active);
+  const toCount = areas.filter((a) => a.itemCount > 0);
+  const left = toCount.filter((a) => !a.countedToday);
   const canCount = can(site, "counter", "manager", "admin");
 
   return (
     <SiteShell site={site} title="Count" query={await searchParams}>
       <WaitingCounts />
+      {loaded.weekly && toCount.length > 0 ? (
+        <p className={`rounded-lg p-3 text-sm font-medium ${left.length ? "bg-amber-500/15 text-amber-900 dark:text-amber-200" : "bg-green-600/10 text-green-800 dark:text-green-300"}`}>
+          {left.length
+            ? `Today is the weekly full count. Every area gets counted: ${toCount.length - left.length} of ${toCount.length} done. Still to count: ${left.map((a) => a.name).join(", ")}.`
+            : "Weekly full count done. Every area has been counted today."}
+        </p>
+      ) : null}
       {canCount ? (
         <KeepCountsOffline pages={areas.filter((a) => a.itemCount > 0).map((a) => `/sites/${site.locationId}/count/${a.id}`)} />
       ) : null}

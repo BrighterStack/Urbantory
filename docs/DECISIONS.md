@@ -122,3 +122,7 @@ Not built yet:
 - Items → "Import from a spreadsheet" takes a CSV (file or pasted), one row per product a supplier sells. It accepts common column names, so a MarketMan export should need little or no reshaping; adjust the column list in `lib/catalog/import.ts` once the real export is seen.
 - Cleans, not copies: a row with a pack size that does not read cleanly (e.g. "8.33 x 12 EA") is left out and explained unless "Units per pack" is given. Existing items and suppliers are never overwritten. New items start "not reviewed". Importing twice creates no doubles; a changed price goes into the price history.
 - History of old orders and invoices is not imported.
+
+## 2026-12-09 — Weekly full count
+
+- An admin picks the weekly full-count day on Manage (or none). On that day the Count screen says every area must be counted and shows what is left; counts saved that day are stored as weekly counts. The day itself is still Jack's to choose; nothing is assumed.

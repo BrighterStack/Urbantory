@@ -628,7 +628,9 @@ export async function submitCount(
     await rows<{ id: string }>(
       q,
       `insert into stock_count (location_id, storage_area_id, count_type, status, count_date, counted_by, client_id, submitted_at)
-       select $1, $2, 'daily', 'submitted', (now() at time zone l.timezone)::date, $3, $4, now()
+       select $1, $2,
+              case when extract(dow from now() at time zone l.timezone) = l.weekly_count_dow then 'weekly' else 'daily' end::public.count_type,
+              'submitted', (now() at time zone l.timezone)::date, $3, $4, now()
        from location l where l.id = $1 returning id`,
       [locationId, input.areaId, input.userId, input.clientId],
     )
@@ -648,6 +650,16 @@ export async function submitCount(
  * items must have been counted today. The database only lets a manager or admin lock, and a
  * locked count can never be changed (a correction is a new count).
  */
+/** True when today (at the site) is its weekly full-count day. */
+export async function isWeeklyCountDay(q: Queryable, locationId: string): Promise<boolean> {
+  const r = await rows<{ weekly: boolean }>(
+    q,
+    `select coalesce(extract(dow from now() at time zone timezone) = weekly_count_dow, false) as weekly from location where id = $1`,
+    [locationId],
+  );
+  return r[0]?.weekly ?? false;
+}
+
 export async function closeMonth(q: Queryable, locationId: string): Promise<number> {
   const missing = await rows<{ name: string }>(
     q,
