@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SiteShell, cardClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, type SiteRole } from "@/lib/db";
 import { grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction } from "./actions";
@@ -13,9 +14,6 @@ const ROLE_HELP: Record<string, string> = {
   admin: "everything, plus people and site settings",
 };
 
-const inputClass =
-  "w-full rounded-lg border border-black/20 bg-transparent px-3 py-3 text-base outline-none focus:border-black/60 dark:border-white/20 dark:focus:border-white/60";
-const cardClass = "rounded-lg border border-black/10 p-4 dark:border-white/15";
 
 // Who is signed in is different for every request, so the page body loads inside Suspense.
 export default function SitePage(props: PageProps<"/sites/[locationId]/manage">) {
@@ -30,8 +28,6 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
   const user = await requireUser();
   const { locationId } = await params;
   const query = await searchParams;
-  const ok = typeof query.ok === "string" ? query.ok.slice(0, 200) : null;
-  const error = typeof query.error === "string" ? query.error.slice(0, 200) : null;
 
   const data = await asUser(user.id, async (q) => {
     const site = await getSite(q, locationId);
@@ -48,26 +44,11 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
-      <header className="flex flex-col gap-1">
-        <Link href={`/sites/${site.locationId}`} className="text-sm underline opacity-70">
-          ← {site.name}
-        </Link>
-        <h1 className="text-2xl font-semibold">Manage</h1>
-        <Link href={`/sites/${site.locationId}/manage/history`} className="text-sm underline">
+    <SiteShell site={site} title="Manage" query={query}>
+      {site.isAdmin ? (
+        <Link href={`/sites/${site.locationId}/manage/history`} className={`${secondaryButtonClass} self-start`}>
           Change history: who changed what, and when
         </Link>
-      </header>
-
-      {ok ? (
-        <p role="status" className="rounded-lg bg-green-600/10 p-3 text-sm text-green-800 dark:text-green-300">
-          {ok}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="rounded-lg bg-red-600/10 p-3 text-sm text-red-700 dark:text-red-300">
-          {error}
-        </p>
       ) : null}
 
       {!site.isAdmin ? (
@@ -124,7 +105,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
               <p className="text-xs opacity-70">
                 Use the email they sign in with. If they haven&apos;t signed in yet, the role starts the first time they do.
               </p>
-              <button type="submit" className="rounded-lg bg-foreground px-4 py-3 font-semibold text-background">
+              <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
                 Give role
               </button>
             </form>
@@ -142,7 +123,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                 Legal entity
                 <input name="entityName" required maxLength={120} defaultValue={site.entityName} className={inputClass} />
               </label>
-              <button type="submit" className="rounded-lg bg-foreground px-4 py-3 font-semibold text-background">
+              <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
                 Save names
               </button>
             </form>
@@ -186,7 +167,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   </select>
                   <span className="text-xs font-normal opacity-70">On that day the Count screen asks for every area.</span>
                 </label>
-                <button type="submit" className="rounded-lg bg-foreground px-4 py-3 font-semibold text-background">
+                <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
                   Save settings
                 </button>
               </form>
@@ -194,6 +175,6 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
           </section>
         </>
       )}
-    </main>
+    </SiteShell>
   );
 }

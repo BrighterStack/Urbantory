@@ -93,6 +93,10 @@ export type SiteInfo = {
   isAdmin: boolean;
   /** The signed-in person's own roles at this site. */
   roles: Role[];
+  /** Every location this person can open, for the location switcher. */
+  sites: { id: string; name: string }[];
+  /** Open alerts at this site, for the bell. */
+  openAlerts: number;
 };
 
 /** True if the person holds any of these roles at the site. For showing or hiding screens; the database decides for real. */
@@ -107,7 +111,10 @@ export async function getSite(q: Queryable, locationId: string): Promise<SiteInf
     `select l.id as "locationId", l.name, e.id as "entityId", e.name as "entityName",
             app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin",
             coalesce((select array_agg(ur.role::text) from user_role ur
-                      where ur.location_id = l.id and ur.user_id = (select auth.uid())), '{}') as roles
+                      where ur.location_id = l.id and ur.user_id = (select auth.uid())), '{}') as roles,
+            coalesce((select json_agg(json_build_object('id', x.id, 'name', x.name) order by x.name) from location x
+                      where x.active and exists (select 1 from user_role r where r.location_id = x.id and r.user_id = (select auth.uid()))), '[]'::json) as sites,
+            (select count(*)::int from alert a where a.location_id = l.id and a.resolved_at is null) as "openAlerts"
      from location l join entity e on e.id = l.entity_id
      where l.id = $1`,
     [locationId],

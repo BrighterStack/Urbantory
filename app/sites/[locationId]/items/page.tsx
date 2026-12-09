@@ -16,7 +16,7 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
     (i) => (!group || i.costGroup === group) && (!belowOnly || (i.active && i.par != null && i.onHand < i.par)),
   );
   const filterLink = (label: string, href: string, on: boolean) => (
-    <Link key={label} href={href} className={`${secondaryButtonClass} capitalize ${on ? "bg-foreground text-background" : ""}`}>
+    <Link key={label} href={href} className={`${secondaryButtonClass} capitalize ${on ? "!border-brand !bg-brand !text-brand-ink" : ""}`}>
       {label}
     </Link>
   );

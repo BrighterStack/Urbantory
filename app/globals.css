@@ -1,26 +1,60 @@
 @import "tailwindcss";
 
+/* One place for the app's colors. Light by default; dark follows the phone's setting. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f3ef;
+  --surface: #ffffff;
+  --foreground: #1c1b18;
+  --muted: #6d6a62;
+  --line: #e3e0d8;
+  --brand: #1d5c48;
+  --brand-ink: #ffffff;
+  --brand-soft: #e2efe9;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #111210;
+    --surface: #1b1c19;
+    --foreground: #ecebe7;
+    --muted: #a09d94;
+    --line: #2f312c;
+    --brand: #58b896;
+    --brand-ink: #0c1411;
+    --brand-soft: #1c2b25;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Number fields and pickers pick up the app's colors. */
+input,
+select,
+textarea {
+  accent-color: var(--brand);
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
 }

@@ -94,7 +94,7 @@ export default sitePage(async function NewOrderPage({
           <Field label="Note to the supplier (optional)">
             <textarea name="notes" maxLength={500} rows={2} className={inputClass} />
           </Field>
-          <button type="submit" className={`${buttonClass} sticky bottom-3`}>
+          <button type="submit" className={`${buttonClass} sticky bottom-20 lg:bottom-4`}>
             Create order
           </button>
         </form>

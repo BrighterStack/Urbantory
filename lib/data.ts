@@ -1353,3 +1353,22 @@ export async function importCatalog(q: Queryable, locationId: string, input: imp
   }
   return summary;
 }
+
+// ---- All locations at a glance ------------------------------------------------------------
+
+export type SiteOverview = SiteSummary & { locationId: string; name: string; entityName: string; roles: string[]; openAlerts: number };
+
+/** Every location the signed-in person can open, with today's key numbers. The database only returns their own. */
+export async function listSiteOverview(q: Queryable): Promise<SiteOverview[]> {
+  const sites = await rows<{ locationId: string; name: string; entityName: string; roles: string[]; openAlerts: number }>(
+    q,
+    `select l.id as "locationId", l.name, e.name as "entityName", array_agg(ur.role::text order by ur.role) as roles,
+            (select count(*)::int from alert a where a.location_id = l.id and a.resolved_at is null) as "openAlerts"
+     from user_role ur join location l on l.id = ur.location_id and l.active join entity e on e.id = l.entity_id
+     where ur.user_id = (select auth.uid())
+     group by l.id, l.name, e.name order by e.name, l.name`,
+  );
+  const out: SiteOverview[] = [];
+  for (const s of sites) out.push({ ...s, ...(await getSiteSummary(q, s.locationId)) });
+  return out;
+}

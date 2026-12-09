@@ -5,10 +5,10 @@ import { importCatalogAction, type ImportState } from "./actions";
 
 // Styles are repeated here because this part runs on the phone and must not pull in server code.
 const inputClass =
-  "w-full rounded-lg border border-black/20 bg-transparent px-3 py-3 text-base outline-none focus:border-black/60 dark:border-white/20 dark:focus:border-white/60";
-const cardClass = "rounded-lg border border-black/10 p-4 dark:border-white/15";
+  "w-full rounded-xl border border-line bg-surface px-3 py-3 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
+const cardClass = "rounded-2xl border border-line bg-surface p-4 shadow-sm";
 const buttonClass =
-  "inline-flex items-center justify-center rounded-lg bg-foreground px-4 py-3 text-base font-semibold text-background disabled:opacity-60";
+  "inline-flex items-center justify-center rounded-xl bg-brand px-4 py-3 text-base font-semibold text-brand-ink shadow-sm disabled:opacity-60";
 const secondaryButtonClass = "inline-flex items-center justify-center rounded-lg border border-black/20 px-3 py-3 text-base dark:border-white/20";
 
 export function ImportForm({ locationId, template }: { locationId: string; template: string }) {

@@ -104,7 +104,7 @@ export function ReceiveForm({
       <Field label="Received by">
         <input name="receiverName" required maxLength={80} defaultValue={defaultReceiver} className={inputClass} />
       </Field>
-      <button type="submit" className={`${buttonClass} sticky bottom-3`}>
+      <button type="submit" className={`${buttonClass} sticky bottom-20 lg:bottom-4`}>
         Submit delivery
       </button>
     </form>

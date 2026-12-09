@@ -124,7 +124,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
         {items.map((item) => (
           <li
             key={item.id}
-            className={`flex flex-col gap-2 rounded-lg border p-4 ${recount?.[item.id] ? "border-amber-500 bg-amber-500/10" : "border-black/10 dark:border-white/15"}`}
+            className={`flex flex-col gap-2 rounded-lg border p-4 ${recount?.[item.id] ? "border-amber-500 bg-amber-500/10" : "border-line"}`}
           >
             {recount?.[item.id] ? <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
             <div className="flex items-baseline justify-between gap-3">
@@ -157,7 +157,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
       <button
         type="submit"
         disabled={busy || !draft}
-        className="sticky bottom-3 inline-flex items-center justify-center rounded-lg bg-foreground px-4 py-3 text-base font-semibold text-background disabled:opacity-60"
+        className="sticky bottom-20 lg:bottom-4 inline-flex items-center justify-center rounded-xl bg-brand px-4 py-3 text-base font-semibold text-brand-ink shadow-sm disabled:opacity-60"
       >
         {busy ? "Saving…" : "Submit count"}
       </button>

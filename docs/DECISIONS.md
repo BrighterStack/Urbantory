@@ -126,3 +126,9 @@ Not built yet:
 ## 2026-12-09 — Weekly full count
 
 - An admin picks the weekly full-count day on Manage (or none). On that day the Count screen says every area must be counted and shows what is left; counts saved that day are stored as weekly counts. The day itself is still Jack's to choose; nothing is assumed.
+
+## 2026-12-09 — New look and moving between locations
+
+- **Look:** one set of colors in `app/globals.css` (warm background, white cards, green accent, dark mode follows the phone). Shared pieces live in `components/ui.tsx`, `components/nav.tsx` and `components/icons.tsx`; screens should use those, not one-off styles.
+- **Navigation:** phones get a bottom tab bar (Home + the person's first three daily jobs, and "More" for the rest); wide screens get a side menu grouped Daily / Money / Catalog / Site. The bell shows open alerts.
+- **Locations:** the top bar always shows which location you are in. Tapping it switches location and keeps you on the same screen (Orders stays Orders). People with one location go straight into it; people with several land on "All locations", grouped by legal entity, with today's numbers and a "needs attention" flag per location. Everyone still only sees locations they have a role at; the database decides.

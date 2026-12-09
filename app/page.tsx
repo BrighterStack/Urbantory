@@ -1,15 +1,18 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { asServer, asUser, claimRoles, listRoles, type RoleAtLocation } from "@/lib/db";
+import { Icon, Mark } from "@/components/icons";
+import { listSiteOverview, type SiteOverview } from "@/lib/data";
+import { asServer, asUser, claimRoles } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 
-async function loadRoles(user: CurrentUser): Promise<RoleAtLocation[] | null> {
+async function loadSites(user: CurrentUser): Promise<SiteOverview[] | null> {
   try {
     // Pick up any roles an admin gave this person by email before they signed in.
     await asServer((q) => claimRoles(q, user));
-    return await asUser(user.id, listRoles);
+    return await asUser(user.id, listSiteOverview);
   } catch (err) {
-    console.error("Could not load roles", err instanceof Error ? err.message : err);
+    console.error("Could not load sites", err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -23,63 +26,98 @@ export default function Home() {
   );
 }
 
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "warn" | "bad" | "good" }) {
+  const color = tone === "bad" ? "text-red-600 dark:text-red-400" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : tone === "good" ? "text-brand" : "";
+  return (
+    <span className="flex flex-col">
+      <span className={`text-lg font-bold leading-tight ${color}`}>{value}</span>
+      <span className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</span>
+    </span>
+  );
+}
+
 async function HomeContent() {
   const user = await requireUser();
-  const roles = await loadRoles(user);
+  const sites = await loadSites(user);
+  // One location: go straight in. The overview is for people who look after several.
+  if (sites?.length === 1) redirect(`/sites/${sites[0].locationId}`);
 
-  const bySite = new Map<string, { name: string; roles: string[] }>();
-  for (const r of roles ?? []) {
-    const site = bySite.get(r.locationId) ?? { name: r.locationName, roles: [] };
-    site.roles.push(r.role);
-    bySite.set(r.locationId, site);
-  }
+  const entities = [...new Set((sites ?? []).map((s) => s.entityName))];
+  const needs = (s: SiteOverview) => s.openAlerts + s.deliveriesLate + s.ordersWaitingApproval;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Inventory &amp; Purchasing</h1>
-          <p className="text-sm opacity-70">{user.email ?? "Signed in"}</p>
+    <div className="flex flex-1 flex-col">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-4xl items-center gap-3 px-4">
+          <Mark className="h-8 w-8" />
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="font-semibold">Inventory &amp; Purchasing</span>
+            <span className="truncate text-xs text-muted">{user.email ?? "Signed in"}</span>
+          </span>
+          <form action="/api/auth/logout" method="post">
+            <button type="submit" className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-black/5 dark:hover:bg-white/10">
+              <Icon name="signout" className="h-4 w-4" />
+              Sign out
+            </button>
+          </form>
         </div>
-        <form action="/api/auth/logout" method="post">
-          <button type="submit" className="rounded-lg border border-black/20 px-3 py-2 text-sm dark:border-white/20">
-            Sign out
-          </button>
-        </form>
       </header>
 
-      {roles === null ? (
-        <p role="alert" className="text-sm">
-          We couldn&apos;t check your access just now. Please try again in a moment.
-        </p>
-      ) : bySite.size === 0 ? (
-        <p className="text-sm">
-          You&apos;re signed in, but you don&apos;t have access to any site yet. Ask your manager to add you.
-        </p>
-      ) : (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium opacity-70">Your sites</h2>
-          <ul className="flex flex-col gap-2">
-            {[...bySite].map(([locationId, site]) => (
-              <li
-                key={locationId}
-                className="flex items-center justify-between gap-3 rounded-lg border border-black/10 p-3 dark:border-white/15"
-              >
-                <div>
-                  <div className="font-medium">{site.name}</div>
-                  <div className="text-sm capitalize opacity-70">{site.roles.join(", ")}</div>
-                </div>
-                <Link
-                  href={`/sites/${locationId}`}
-                  className="rounded-lg bg-foreground px-4 py-2 text-sm font-semibold text-background"
-                >
-                  Open
-                </Link>
-              </li>
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 pb-12 pt-6">
+        {sites === null ? (
+          <p role="alert" className="rounded-2xl border border-line bg-surface p-6 text-sm">
+            We couldn&apos;t check your access just now. Please try again in a moment.
+          </p>
+        ) : sites.length === 0 ? (
+          <p className="rounded-2xl border border-line bg-surface p-6 text-sm">
+            You&apos;re signed in, but you don&apos;t have access to any location yet. Ask your manager to add you.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1">
+              <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">All locations</h1>
+              <p className="text-sm text-muted">
+                {sites.length} locations · {sites.filter((s) => needs(s) > 0).length} need attention today
+              </p>
+            </div>
+            {entities.map((entity) => (
+              <section key={entity} className="flex flex-col gap-3">
+                {entities.length > 1 ? <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{entity}</h2> : null}
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {sites
+                    .filter((s) => s.entityName === entity)
+                    .map((s) => (
+                      <li key={s.locationId}>
+                        <Link href={`/sites/${s.locationId}`} className="flex h-full flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand hover:shadow-md">
+                          <span className="flex items-start gap-3">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                              <Icon name="pin" />
+                            </span>
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate text-lg font-semibold leading-tight">{s.name}</span>
+                              <span className="text-xs capitalize text-muted">{s.roles.join(" · ")}</span>
+                            </span>
+                            {needs(s) > 0 ? (
+                              <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Needs attention</span>
+                            ) : (
+                              <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">All clear</span>
+                            )}
+                          </span>
+                          <span className="grid grid-cols-4 gap-2 border-t border-line pt-3">
+                            <Stat label="Counted" value={s.areas ? `${s.areasCountedToday}/${s.areas}` : "—"} tone={s.areas && s.areasCountedToday >= s.areas ? "good" : undefined} />
+                            <Stat label="Below par" value={String(s.belowPar)} tone={s.belowPar ? "warn" : undefined} />
+                            <Stat label="Deliveries" value={String(s.deliveriesExpected)} tone={s.deliveriesLate ? "bad" : undefined} />
+                            <Stat label="Alerts" value={String(s.openAlerts)} tone={s.openAlerts ? "bad" : undefined} />
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              </section>
             ))}
-          </ul>
-        </section>
-      )}
-    </main>
+          </>
+        )}
+      </main>
+    </div>
   );
 }

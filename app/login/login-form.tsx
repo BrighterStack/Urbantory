@@ -30,7 +30,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   const inputClass =
-    "w-full rounded-lg border border-black/20 bg-transparent px-3 py-3 text-base outline-none focus:border-black/60 dark:border-white/20 dark:focus:border-white/60";
+    "w-full rounded-xl border border-line bg-surface px-3 py-3 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -50,7 +50,7 @@ export function LoginForm({ next }: { next: string }) {
       <button
         type="submit"
         disabled={submitting}
-        className="rounded-lg bg-foreground px-4 py-3 text-base font-semibold text-background disabled:opacity-60"
+        className="rounded-xl bg-brand px-4 py-3 text-base font-semibold text-brand-ink shadow-sm disabled:opacity-60"
       >
         {submitting ? "Signing in…" : "Sign in"}
       </button>
