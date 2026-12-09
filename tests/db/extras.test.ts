@@ -374,3 +374,33 @@ describe("count units", () => {
     expect(() => cleanUnits([" "])).toThrow(/at least one/);
   });
 });
+
+describe("order plan", () => {
+  it("fills by daily use where there is history, shows the price move, last order and a cheaper supplier", async () => {
+    const { openDemo, fillDemo } = await import("@/lib/demo");
+    const { getOrderPlan } = await import("@/lib/order-plan");
+    const { listSuppliers } = await import("@/lib/data");
+    const demo = await openDemo(conn, ids.managerA, true);
+    const bun = demo.find((d) => d.brand === "bun")!;
+    await fillDemo((fn) => withUser(conn, ids.managerA, fn), bun.id, ids.managerA, "bun");
+    const produce = (await as(ids.managerA, (q) => listSuppliers(q, bun.id))).find((s) => s.name === "Maple Street Produce")!;
+    expect(produce.leadDays).toBe(1);
+
+    const plan = (await as(ids.managerA, (q) => getOrderPlan(q, bun.id, produce.id)))!;
+    expect(plan.schedule.coverDays).toBeGreaterThan(plan.schedule.deliveryInDays);
+    const tomatoes = plan.lines.find((l) => l.itemName === "Tomatoes")!;
+    // 5 invoices x 3 cases x 25 lb over 14 days.
+    expect(tomatoes.usagePerDay).toBeCloseTo((5 * 3 * 25) / 14, 3);
+    expect(tomatoes.basis).toBe("usage");
+    expect(tomatoes.daysLeft).not.toBeNull();
+    expect(tomatoes.priceChangePct).toBeGreaterThan(0);
+    expect(tomatoes.lastOrder).toMatchObject({ qty: 2 });
+    expect(tomatoes.cheaper).toBeNull(); // the other supplier is dearer
+
+    const dry = (await as(ids.managerA, (q) => listSuppliers(q, bun.id))).find((s) => s.name === "Cedar Dry Goods")!;
+    const other = (await as(ids.managerA, (q) => getOrderPlan(q, bun.id, dry.id)))!.lines.find((l) => l.itemName === "Tomatoes")!;
+    expect(other.cheaper).toMatchObject({ supplierName: "Maple Street Produce" });
+    // Someone from another location gets nothing.
+    expect(await as(ids.buyerB, (q) => getOrderPlan(q, bun.id, produce.id))).toBeNull();
+  }, 240_000);
+});

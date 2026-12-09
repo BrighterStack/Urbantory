@@ -150,6 +150,8 @@ export type Supplier = {
   orderMethod: "email" | "sms" | null;
   orderDays: number[];
   cutoffTime: string | null;
+  /** Days from placing an order to it arriving (0 = same day). */
+  leadDays: number;
   minimumOrder: number | null;
   codePrefixes: string[];
   active: boolean;
@@ -158,7 +160,7 @@ export type Supplier = {
 
 const SUPPLIER_COLUMNS = `s.id, s.name, s.contact_name as "contactName", s.email, s.phone,
   s.order_method::text as "orderMethod", s.order_days as "orderDays",
-  to_char(s.cutoff_time, 'HH24:MI') as "cutoffTime", s.minimum_order::float8 as "minimumOrder",
+  to_char(s.cutoff_time, 'HH24:MI') as "cutoffTime", s.lead_days::int as "leadDays", s.minimum_order::float8 as "minimumOrder",
   s.code_prefixes as "codePrefixes", s.active,
   (select count(*)::int from supplier_item si where si.supplier_id = s.id and si.active) as "itemCount"`;
 
@@ -189,6 +191,7 @@ export type SupplierInput = {
   orderMethod?: "email" | "sms" | null;
   orderDays?: number[];
   cutoffTime?: string | null;
+  leadDays?: number | null;
   minimumOrder?: number | null;
   codePrefixes?: string[];
   active?: boolean;
@@ -198,6 +201,8 @@ export async function saveSupplier(q: Queryable, locationId: string, input: Supp
   const name = input.name.trim();
   if (!name) throw new UserError("Give the supplier a name.");
   if (input.cutoffTime && !/^\d{2}:\d{2}$/.test(input.cutoffTime)) throw new UserError("Cutoff time is not valid.");
+  const lead = input.leadDays ?? 1;
+  if (!(Number.isInteger(lead) && lead >= 0 && lead <= 14)) throw new UserError("Days until delivery must be a whole number from 0 to 14.");
   const days = [...new Set((input.orderDays ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
   const prefixes = (input.codePrefixes ?? []).map((p) => p.trim().toUpperCase()).filter(Boolean);
   const values = [
@@ -212,20 +217,21 @@ export async function saveSupplier(q: Queryable, locationId: string, input: Supp
     input.minimumOrder ?? null,
     prefixes,
     input.active ?? true,
+    lead,
   ];
   const res = input.id
     ? await rows<{ id: string }>(
         q,
         `update supplier set name = $2, contact_name = $3, email = $4, phone = $5, order_method = $6::public.order_method,
-                order_days = $7::smallint[], cutoff_time = $8::time, minimum_order = $9, code_prefixes = $10::text[], active = $11
-         where location_id = $1 and id = $12 returning id`,
+                order_days = $7::smallint[], cutoff_time = $8::time, minimum_order = $9, code_prefixes = $10::text[], active = $11, lead_days = $12
+         where location_id = $1 and id = $13 returning id`,
         [...values, input.id],
       )
     : await rows<{ id: string }>(
         q,
         `insert into supplier (location_id, name, contact_name, email, phone, order_method, order_days, cutoff_time,
-                               minimum_order, code_prefixes, active)
-         values ($1, $2, $3, $4, $5, $6::public.order_method, $7::smallint[], $8::time, $9, $10::text[], $11) returning id`,
+                               minimum_order, code_prefixes, active, lead_days)
+         values ($1, $2, $3, $4, $5, $6::public.order_method, $7::smallint[], $8::time, $9, $10::text[], $11, $12) returning id`,
         values,
       );
   return res[0]?.id ?? null;

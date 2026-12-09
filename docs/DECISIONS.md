@@ -159,3 +159,11 @@ Not built yet:
 - **Starting list:** each, lb, oz, case, pack, dozen, bottle, gallon, bag, box.
 - **Enforced when saving,** not just on the screen. A spreadsheet import with a unit that is not on the list is refused whole, with the unknown units named.
 - **Taking a unit off the list** does not change items that already use it; it only stops new use.
+
+## 2026-12-09 — Order amounts follow daily use and delivery days
+
+- **Delivery timing.** Each supplier now has "days until delivery" (default 1) next to its order days and cutoff. From these the order screen works out the next day an order can go in, when it arrives, and when the delivery after that arrives.
+- **How much to order.** Where there are at least 14 days of posted invoices, the amount is: daily use x days until the delivery after next, plus the item's minimum as a cushion, less on hand and on order, rounded up to whole packs. Without that history it is still fill-to-par.
+- **Daily use = what was bought.** Average bought per day over the last 28 days of posted invoices. It is not yet what was sold (that needs recipes and Toast sales for every item) and it does not know about busy days.
+- **Shown on each line:** use per day, days of stock left, a warning when stock runs out before the order arrives, price change against the previous price, the last order, and another supplier that sells the same item for less per count unit.
+- The sums live in `lib/ordering.ts` with their own tests.

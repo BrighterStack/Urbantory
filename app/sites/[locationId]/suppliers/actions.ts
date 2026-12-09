@@ -20,6 +20,7 @@ export async function saveSupplierAction(form: FormData) {
       orderMethod: method === "email" || method === "sms" ? method : null,
       orderDays: form.getAll("orderDays").map((d) => Number(d)),
       cutoffTime: text(form, "cutoffTime") || null,
+      leadDays: num(form, "leadDays") ?? 1,
       minimumOrder: num(form, "minimumOrder"),
       codePrefixes: text(form, "codePrefixes").split(/[\s,]+/),
       active: id ? checked(form, "active") : true,

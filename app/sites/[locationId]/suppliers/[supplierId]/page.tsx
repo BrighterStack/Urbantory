@@ -68,6 +68,9 @@ export default sitePage(async function SupplierPage({
           <Field label="Order cutoff time" hint="Orders placed after this time get a warning.">
             <input name="cutoffTime" type="time" defaultValue={s?.cutoffTime ?? ""} className={inputClass} />
           </Field>
+          <Field label="Days until delivery" hint="How many days after you order it arrives. 0 = same day, 1 = next day. Used to work out how long an order has to last.">
+            <input name="leadDays" type="number" inputMode="numeric" min="0" max="14" step="1" required defaultValue={s?.leadDays ?? 1} className={inputClass} />
+          </Field>
           <Field label="Minimum order ($)">
             <input name="minimumOrder" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={s?.minimumOrder ?? ""} className={inputClass} />
           </Field>
