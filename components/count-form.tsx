@@ -8,7 +8,7 @@ type SheetItem = { id: string; name: string; units: { unit: string }[]; last: st
 type Draft = { clientId: string; values: Record<string, string> };
 
 const inputClass =
-  "w-full rounded-lg border border-black/20 bg-transparent px-2 py-2 text-lg outline-none focus:border-black/60 dark:border-white/20 dark:focus:border-white/60";
+  "w-full rounded-xl border border-line bg-surface px-3 py-3 text-lg outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60";
 
 /**
  * The count sheet. Works with no signal: what is typed is kept on the phone as you go, and a
@@ -124,7 +124,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
         {items.map((item) => (
           <li
             key={item.id}
-            className={`flex flex-col gap-2 rounded-lg border p-4 ${recount?.[item.id] ? "border-amber-500 bg-amber-500/10" : "border-line"}`}
+            className={`flex flex-col gap-2 rounded-2xl border bg-surface p-4 shadow-sm ${recount?.[item.id] ? "border-amber-500 !bg-amber-500/10" : "border-line"}`}
           >
             {recount?.[item.id] ? <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
             <div className="flex items-baseline justify-between gap-3">

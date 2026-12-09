@@ -81,7 +81,7 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
               </span>
             </span>
             <span className="text-right text-sm">
-              <span className="block font-semibold">{qty(l.qty)} packs</span>
+              <span className="block font-semibold">{qty(l.qty)} {l.qty === 1 ? "pack" : "packs"}</span>
               <span className="block opacity-70">{money(l.lineTotal)}</span>
             </span>
           </li>
