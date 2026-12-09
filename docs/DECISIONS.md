@@ -1,0 +1,28 @@
+# Decisions
+
+Short log of design choices. Newest at the bottom. Product decisions that were already made live in `CLAUDE.md`.
+
+## 2026-12-09 — Phase 1 schema
+
+- **Table names `purchase_order` and `stock_count`.** `order` and `count` are awkward words in SQL, so the tables for orders and counts use these names. Everything else matches the names in `CLAUDE.md`.
+- **Rows cannot point across sites.** Every table carries `location_id`, and links between tables include it (for example a supplier item must belong to the same site as its supplier and its item). The database refuses a cross-site link, so one site's data cannot leak into another's by mistake. `entity` is the one table without a `location_id`, because it sits above locations.
+- **Catalog is per site.** Items, suppliers and supplier items belong to one location. Two sites that buy the same product each have their own row. This follows "every table carries a `location_id`" and keeps each site's pars, prices and food cost separate. A shared group catalog can be added later if sites want it.
+- **Up to 4 count units per item** are rows in `item_unit`; position 1 is the base unit, and pars, counts and conversions are stored in that base unit.
+- **Extra tables beyond the starting list:** `entity`, `shelf`, `item_unit`, `item_storage` (which areas an item lives in, in walk order), `recipe_toast_link` (a recipe sold as a Toast menu item or modifier), `sales_day_item`.
+- **No stock-on-hand table yet.** On hand = last count + received − used. Whether that is calculated on the fly or kept in a running ledger is a phase 2 decision.
+
+## 2026-12-09 — Security rules
+
+- **User ids come from BUN OS.** `user_role.user_id` holds the BUN OS account id, with no local users table. The rules use `auth.uid()`, which works if Supabase is set up to trust BUN OS sign-in tokens. **Provisional:** to be confirmed once we see how BUN OS accounts work. No sign-in code has been written.
+- **Roles are per site:** counter, receiver, buyer, manager, admin. Anyone with a role at a site can read that site's data, except sales (buyer and up) and the change log (manager and up). Who can write what is listed at the top of the RLS migration.
+- **Creating entities and locations, and the first admin at each site, is done by the server**, not from the app. There is no group-wide "super admin" role yet.
+- **Change log on every table** is written by a database trigger, so nothing can skip it. It and price history are append-only.
+- **Locked counts are enforced in the database**, not just in the app: no one, including the server, can edit a locked count, and only a manager or admin can lock one.
+
+## 2026-12-09 — Testing
+
+- **Migrations are tested against an in-memory Postgres (PGlite)** with `npm test`. No Docker or Supabase project is needed to check the schema and security rules.
+
+## 2026-12-09 — Supplier codes
+
+- **Prefix removal is per supplier and never guessed.** An exact match (after dropping punctuation, case and leading zeros) always wins. A supplier's known prefixes (`supplier.code_prefixes`) are only tried when there is no exact match, and if that gives more than one answer the line goes to review.
