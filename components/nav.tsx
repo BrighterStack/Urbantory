@@ -18,7 +18,7 @@ function useActive(base: string) {
 }
 
 /** Top bar: which location you are in, and a menu to jump to another one on the same screen. */
-export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sites: NavSite[]; alerts: number; alertsHref: string }) {
+export function TopBar({ site, sites, alerts, alertsHref, demo }: { site: NavSite; sites: NavSite[]; alerts: number; alertsHref: string; demo?: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   // Keep the person on the same kind of screen when they change location (Orders stays Orders).
@@ -65,12 +65,16 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
                   </Link>
                 ))}
                 <div className="my-1 border-t border-line" />
-                <Link role="menuitem" href="/corp" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
+                <Link role="menuitem" href={demo ? "/corp?demo=1" : "/corp"} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
                   <Icon name="grid" className="h-5 w-5 text-muted" />
                   <span className="flex flex-col leading-tight">
                     Corp view
                     <span className="text-xs text-muted">All locations side by side</span>
                   </span>
+                </Link>
+                <Link role="menuitem" href={demo ? "/" : "/demo"} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
+                  <Icon name="items" className="h-5 w-5 text-muted" />
+                  {demo ? "Leave demo mode" : "Demo mode"}
                 </Link>
                 <form action="/api/auth/logout" method="post">
                   <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">

@@ -29,12 +29,12 @@ export async function withUser<T>(conn: Queryable, userId: string, fn: (q: Query
   }
 }
 
-export type RoleAtLocation = { locationId: string; locationName: string; role: string };
+export type RoleAtLocation = { locationId: string; locationName: string; role: string; isDemo: boolean };
 
 /** The roles this person holds, by site. No rows means no access. */
 export async function listRoles(q: Queryable): Promise<RoleAtLocation[]> {
   const res = await q.query(
-    `select ur.location_id as "locationId", l.name as "locationName", ur.role::text as role
+    `select ur.location_id as "locationId", l.name as "locationName", ur.role::text as role, l.is_demo as "isDemo"
      from user_role ur
      join location l on l.id = ur.location_id
      where ur.user_id = (select auth.uid()) and l.active
@@ -97,6 +97,8 @@ export type SiteInfo = {
   sites: { id: string; name: string }[];
   /** Which restaurant brand's colors this location wears. */
   brand: "bun" | "bao";
+  /** A demo location: made-up data, kept apart from the real ones. */
+  isDemo: boolean;
   /** Open alerts at this site, for the bell. */
   openAlerts: number;
 };
@@ -110,12 +112,12 @@ export function can(site: SiteInfo, ...roles: Role[]): boolean {
 export async function getSite(q: Queryable, locationId: string): Promise<SiteInfo | null> {
   if (!UUID.test(locationId)) return null;
   const res = await q.query(
-    `select l.id as "locationId", l.name, l.brand, e.id as "entityId", e.name as "entityName",
+    `select l.id as "locationId", l.name, l.brand, l.is_demo as "isDemo", e.id as "entityId", e.name as "entityName",
             app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin",
             coalesce((select array_agg(ur.role::text) from user_role ur
                       where ur.location_id = l.id and ur.user_id = (select auth.uid())), '{}') as roles,
             coalesce((select json_agg(json_build_object('id', x.id, 'name', x.name) order by x.name) from location x
-                      where x.active and exists (select 1 from user_role r where r.location_id = x.id and r.user_id = (select auth.uid()))), '[]'::json) as sites,
+                      where x.active and x.is_demo = l.is_demo and exists (select 1 from user_role r where r.location_id = x.id and r.user_id = (select auth.uid()))), '[]'::json) as sites,
             (select count(*)::int from alert a where a.location_id = l.id and a.resolved_at is null) as "openAlerts"
      from location l join entity e on e.id = l.entity_id
      where l.id = $1`,

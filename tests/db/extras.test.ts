@@ -323,3 +323,34 @@ describe("corp view", () => {
     expect(other.invoices.some((i) => i.locationId === ids.siteA)).toBe(false);
   });
 });
+
+describe("demo mode", () => {
+  it("builds demo locations with working data, kept apart from the real ones", async () => {
+    const { openDemo, fillDemo } = await import("@/lib/demo");
+    const { getCorpView } = await import("@/lib/corp");
+    const demo = await openDemo(conn, ids.managerA);
+    expect(demo).toHaveLength(2);
+    expect(demo.every((d) => d.empty)).toBe(true);
+    for (const d of demo) await fillDemo((fn) => withUser(conn, ids.managerA, fn), d.id, ids.managerA, d.brand);
+
+    const view = await as(ids.managerA, (q) => getCorpView(q, true));
+    expect(view.sites.map((s) => s.name).sort()).toEqual(["Demo Bao House", "Demo Bun Kitchen"]);
+    for (const s of view.sites) {
+      expect(s.items).toBeGreaterThan(10);
+      expect(s.areasCountedToday).toBe(3);
+      expect(s.belowPar).toBeGreaterThan(0);
+      expect(s.openAlerts).toBeGreaterThan(0);
+      expect(s.invoicesWaiting).toBe(2);
+      expect(s.money!.pct).toBeGreaterThan(20);
+      expect(s.money!.pct).toBeLessThan(40);
+    }
+    // Real views never include demo locations, and other people cannot see them at all.
+    const real = await as(ids.managerA, (q) => getCorpView(q));
+    expect(real.sites.some((s) => s.name.startsWith("Demo"))).toBe(false);
+    expect(real.alerts.some((a) => a.locationName.startsWith("Demo"))).toBe(false);
+    expect((await as(ids.buyerB, (q) => getCorpView(q, true))).sites).toEqual([]);
+    // Opening it again changes nothing; starting over retires the old ones.
+    expect((await openDemo(conn, ids.managerA)).every((d) => !d.empty)).toBe(true);
+    expect((await openDemo(conn, ids.managerA, true)).every((d) => d.empty)).toBe(true);
+  }, 240_000);
+});

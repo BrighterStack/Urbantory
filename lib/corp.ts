@@ -21,16 +21,18 @@ export type CorpView = {
   orders: CorpOrder[];
   totals: { openAlerts: number; invoicesWaiting: number; belowPar: number; deliveriesLate: number; ordersWaitingApproval: number; foodCostPct: number | null };
   days: number;
+  demo: boolean;
 };
 
 const DAYS = 14;
 const WAITING = "('received', 'in_review', 'held', 'ready')";
 
-export async function getCorpView(q: Queryable): Promise<CorpView> {
-  const overview = await listSiteOverview(q);
+/** demo = true shows only the demo locations; otherwise they are left out. */
+export async function getCorpView(q: Queryable, demo = false): Promise<CorpView> {
+  const overview = await listSiteOverview(q, demo);
   const waiting = new Map(
     (
-      (await q.query(`select location_id as id, count(*)::int as n from invoice where status in ${WAITING} group by location_id`)).rows as { id: string; n: number }[]
+      (await q.query(`select location_id as id, count(*)::int as n from invoice where status in ${WAITING} and location_id in (select id from location where is_demo = $1) group by location_id`, [demo])).rows as { id: string; n: number }[]
     ).map((r) => [r.id, r.n]),
   );
   const sites: CorpSite[] = [];
@@ -44,24 +46,27 @@ export async function getCorpView(q: Queryable): Promise<CorpView> {
     await q.query(
       `select a.id, a.type::text as type, l.id as "locationId", l.name as "locationName", l.brand,
               to_char(a.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt"
-       from alert a join location l on l.id = a.location_id and l.active
+       from alert a join location l on l.id = a.location_id and l.active and l.is_demo = $1
        where a.resolved_at is null order by a.created_at desc limit 30`,
+      [demo],
     )
   ).rows as CorpAlert[];
   const invoices = (
     await q.query(
       `select i.id, i.status::text as status, coalesce(s.name, i.supplier_name_read) as "supplierName", i.invoice_number as "invoiceNumber",
               i.total::float8 as total, l.id as "locationId", l.name as "locationName", l.brand
-       from invoice i join location l on l.id = i.location_id and l.active left join supplier s on s.id = i.supplier_id
+       from invoice i join location l on l.id = i.location_id and l.active and l.is_demo = $1 left join supplier s on s.id = i.supplier_id
        where i.status in ${WAITING} order by i.created_at desc limit 30`,
+      [demo],
     )
   ).rows as CorpInvoice[];
   const orders = (
     await q.query(
       `select po.id, s.name as "supplierName", l.id as "locationId", l.name as "locationName", l.brand,
               to_char(po.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt"
-       from purchase_order po join location l on l.id = po.location_id and l.active join supplier s on s.id = po.supplier_id
+       from purchase_order po join location l on l.id = po.location_id and l.active and l.is_demo = $1 join supplier s on s.id = po.supplier_id
        where po.status = 'pending_approval' order by po.created_at desc limit 30`,
+      [demo],
     )
   ).rows as CorpOrder[];
 
@@ -75,6 +80,7 @@ export async function getCorpView(q: Queryable): Promise<CorpView> {
     invoices,
     orders,
     days: DAYS,
+    demo,
     totals: {
       openAlerts: sum((s) => s.openAlerts),
       invoicesWaiting: sum((s) => s.invoicesWaiting),

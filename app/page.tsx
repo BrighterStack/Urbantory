@@ -9,7 +9,7 @@ async function loadSiteIds(user: CurrentUser): Promise<string[] | null> {
   try {
     // Pick up any roles an admin gave this person by email before they signed in.
     await asServer((q) => claimRoles(q, user));
-    return [...new Set((await asUser(user.id, listRoles)).map((r) => r.locationId))];
+    return [...new Set((await asUser(user.id, listRoles)).filter((r) => !r.isDemo).map((r) => r.locationId))];
   } catch (err) {
     console.error("Could not load sites", err instanceof Error ? err.message : err);
     return null;

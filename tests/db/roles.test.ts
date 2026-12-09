@@ -42,7 +42,7 @@ describe("giving roles by email", () => {
   it("the role goes live when the real person signs in with a confirmed email", async () => {
     await claimRoles(conn, { id: newHire, email: "newhire@example.com", emailConfirmed: true });
     expect(await withUser(conn, newHire, listRoles)).toEqual([
-      { locationId: ids.siteA, locationName: "Site A", role: "receiver" },
+      { locationId: ids.siteA, locationName: "Site A", role: "receiver", isDemo: false },
     ]);
     // Running it again changes nothing.
     await claimRoles(conn, { id: newHire, email: "newhire@example.com", emailConfirmed: true });

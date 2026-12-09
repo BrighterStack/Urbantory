@@ -144,3 +144,11 @@ Not built yet:
 - **Two views.** The location view is everything inside one location (its own brand colors). The corp view (`/corp`) is the whole group on one screen: totals, every location side by side (counted, below par, deliveries, invoices waiting, alerts, food cost % and amount bought over 14 days), and what needs attention anywhere (open alerts, invoices waiting, orders waiting for approval), each tagged with its location and linking straight into it.
 - **Getting between them.** The location name in the top bar opens a menu with the other locations and "Corp view". The corp view has "Go to a location". People with one location land in it; people with several land on the corp view.
 - **Access is unchanged.** The corp view reads as the signed-in person, so it only ever shows locations they have a role at, and food cost only where they buy or manage. There is no separate "corp" role yet; someone who should see everything is given a role at each location.
+
+## 2026-12-09 — Demo mode
+
+- **What it is.** Two made-up locations (Demo Bun Kitchen, Demo Bao House) with made-up suppliers, items, prices, counts, orders, a short delivery, invoices waiting, recipes and two weeks of sales. Opened from the location menu or `/demo`. A yellow "Demo mode" strip shows on every demo screen.
+- **All invented.** No real supplier names, codes, prices or invoices are in the demo (repo rule). It mirrors the shape of Bun's operation, not its data.
+- **Kept apart.** Demo locations carry `location.is_demo`. They never appear in the real corp view, the front door or the real location switcher, and real locations never appear in the demo.
+- **Built through the normal code.** The demo is filled by the same functions the screens use, as the signed-in person, so every check and security rule applies and the demo behaves like the real app. Only creating the two locations and granting the roles uses server access, and only for locations flagged demo.
+- **Who can open it.** Anyone who already has a role at a real location. Only an admin can start the demo over (old demo locations are switched off, not deleted).

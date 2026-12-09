@@ -14,7 +14,7 @@ beforeAll(async () => {
 describe("withUser: the app's database access runs with the security rules on", () => {
   it("lists only the signed-in person's own roles", async () => {
     const roles = await withUser(conn, ids.buyerA, listRoles);
-    expect(roles).toEqual([{ locationId: ids.siteA, locationName: "Site A", role: "buyer" }]);
+    expect(roles).toEqual([{ locationId: ids.siteA, locationName: "Site A", role: "buyer", isDemo: false }]);
   });
 
   it("someone with no role gets nothing", async () => {

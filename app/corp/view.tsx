@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon, Mark } from "@/components/icons";
-import { money } from "@/components/ui";
+import { DemoBanner, money } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { CorpView as Corp } from "@/lib/corp";
 import { ALERT_TITLE, INVOICE_STATUS_LABEL, type InvoiceStatus } from "@/lib/invoices/data";
@@ -51,7 +51,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
           <Mark className="h-8 w-8" />
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-[11px] font-medium uppercase tracking-wide text-bun">Urbantory</span>
-            <span className="truncate text-base font-semibold">Corp view</span>
+            <span className="truncate text-base font-semibold">Corp view{corp.demo ? " · Demo" : ""}</span>
           </span>
           <details className="relative">
             <summary className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 px-3 py-2 text-sm font-medium hover:bg-white/10">
@@ -67,6 +67,10 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                 </Link>
               ))}
               <div className="my-1 border-t border-line" />
+              <Link href={corp.demo ? "/" : "/demo"} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
+                <Icon name="grid" className="h-5 w-5 text-muted" />
+                {corp.demo ? "Leave demo mode" : "Demo mode"}
+              </Link>
               <span className="truncate px-3 py-1 text-xs text-muted">{user.email ?? "Signed in"}</span>
               <form action="/api/auth/logout" method="post">
                 <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
@@ -79,6 +83,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
         </div>
       </header>
 
+      {corp.demo ? <DemoBanner /> : null}
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 pb-12 pt-6">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">All locations</h1>

@@ -48,6 +48,18 @@ export function Notice({ query }: { query: Query }) {
   );
 }
 
+/** Shown on every demo screen, so nobody mistakes made-up numbers for real ones. */
+export function DemoBanner() {
+  return (
+    <div className="flex items-center justify-center gap-3 bg-bun px-4 py-1.5 text-center text-xs font-semibold text-black">
+      <span>Demo mode · everything here is made up</span>
+      <Link href="/" className="underline">
+        Leave demo
+      </Link>
+    </div>
+  );
+}
+
 export function SiteShell({
   site,
   title,
@@ -83,7 +95,8 @@ export function SiteShell({
 
   return (
     <div data-scheme={site.brand} className="flex flex-1 flex-col">
-      <TopBar site={{ id: site.locationId, name: site.name }} sites={site.sites} alerts={site.openAlerts} alertsHref={`${base}/alerts`} />
+      <TopBar site={{ id: site.locationId, name: site.name }} sites={site.sites} alerts={site.openAlerts} alertsHref={`${base}/alerts`} demo={site.isDemo} />
+      {site.isDemo ? <DemoBanner /> : null}
       <div className="mx-auto flex w-full max-w-6xl flex-1">
         <SideNav base={base} links={links} />
         <main className="flex min-w-0 flex-1 flex-col px-4 pb-28 pt-5 lg:px-10 lg:pb-12 lg:pt-8">
