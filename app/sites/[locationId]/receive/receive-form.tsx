@@ -43,7 +43,7 @@ export function ReceiveForm({
           : "Enter the packs delivered for each product. Leave the rest blank."}
       </p>
       <ListSearch listId="receive-lines" count={lines.length} placeholder="Search products" />
-      <ul id="receive-lines" className="flex flex-col gap-2">
+      <ul id="receive-lines" className="rows">
         {lines.map((l) => {
           const key = l.orderLineId ?? l.supplierItemId;
           return (

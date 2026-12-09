@@ -45,9 +45,9 @@ export default sitePage(async function OrdersPage({ params, searchParams }: Page
       )}
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Orders</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Orders</h2>
         {data.orders.length === 0 ? <Empty>No orders yet.</Empty> : null}
-        <ul className="flex flex-col gap-2">
+        <ul className="rows">
           {data.orders.map((o) => (
             <li key={o.id}>
               <Link href={`${base}/${o.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10`}>

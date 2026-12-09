@@ -30,7 +30,7 @@ export default sitePage(async function CountPage({ params, searchParams }: PageP
       ) : null}
       {!canCount ? <p className="text-sm opacity-70">Only a counter, manager or admin can record counts.</p> : null}
       {areas.length === 0 ? <Empty>No storage areas yet. Add them under Areas, then place items in them.</Empty> : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {areas.map((a) => {
           const inner = (
             <>

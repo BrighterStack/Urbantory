@@ -106,3 +106,44 @@ input[type="file"]::file-selector-button {
   padding: 0.4rem 0.75rem;
   font-weight: 500;
 }
+
+/*
+ * Compact data lists. A <ul class="rows"> is one bordered panel with hairlines between rows,
+ * instead of a stack of separate cards, so far more fits on a screen. Cards inside it are
+ * flattened into rows. Numbers line up in columns.
+ */
+body {
+  font-variant-numeric: tabular-nums;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.rows:empty {
+  display: none;
+}
+.rows > li:not([hidden]) ~ li:not([hidden]) {
+  border-top: 1px solid var(--line);
+}
+.rows > li.card,
+.rows > li > .card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0.55rem 0.8rem;
+}
+.rows > li > a.card:hover {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.rows .text-sm {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}

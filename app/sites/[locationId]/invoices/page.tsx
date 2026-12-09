@@ -43,7 +43,7 @@ export default sitePage(async function InvoicesPage({ params, searchParams }: Pa
           </form>
 
           {invoices.length === 0 ? <Empty>{search ? "No invoices match." : "No invoices yet."}</Empty> : null}
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {invoices.map((i) => {
               const attention = i.status === "held" || i.status === "in_review" || i.status === "duplicate";
               return (

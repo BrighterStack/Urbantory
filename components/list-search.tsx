@@ -16,7 +16,7 @@ export function ListSearch({ listId, count, placeholder = "Search this list" }: 
     for (const row of document.querySelectorAll<HTMLElement>(`#${listId} > li`)) {
       const text = (row.textContent ?? "").toLowerCase();
       const match = words.every((w) => text.includes(w));
-      row.style.display = match ? "" : "none";
+      row.hidden = !match;
       if (match) visible += 1;
     }
     setShown(words.length ? visible : null);
@@ -33,7 +33,7 @@ export function ListSearch({ listId, count, placeholder = "Search this list" }: 
         onKeyDown={(e) => {
           if (e.key === "Enter") e.preventDefault(); // do not send the form the list sits in
         }}
-        className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base dark:border-white/20 dark:bg-black/20"
+        className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20"
       />
       {shown != null ? (
         <span className="text-xs opacity-70" aria-live="polite">

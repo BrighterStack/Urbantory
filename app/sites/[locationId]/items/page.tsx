@@ -25,17 +25,17 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
   return (
     <SiteShell site={site} title="Items" query={query}>
       {can(site, "buyer", "manager", "admin") ? (
-        <Link href={`${base}/new`} className={buttonClass}>
-          Add an item
-        </Link>
-      ) : null}
-      {can(site, "buyer", "manager", "admin") ? (
-        <Link href={`${base}/import`} className="text-sm underline">
-          Import from a spreadsheet
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href={`${base}/new`} className={buttonClass}>
+            Add an item
+          </Link>
+          <Link href={`${base}/import`} className="text-sm underline">
+            Import from a spreadsheet
+          </Link>
+        </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">
         {filterLink("All", base, !group && !belowOnly)}
         {COST_GROUPS.map((g) => filterLink(g, `${base}?group=${g}`, group === g))}
         {filterLink("Below par", `${base}?below=1`, belowOnly)}
@@ -44,7 +44,7 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
       {items.length === 0 ? <Empty>{all.length === 0 ? "No items yet." : "No items match."}</Empty> : null}
 
       <ListSearch listId="item-list" count={items.length} placeholder="Search items" />
-      <ul id="item-list" className="flex flex-col gap-2">
+      <ul id="item-list" className="rows">
         {items.map((i) => {
           const below = i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par;
           return (

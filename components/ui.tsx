@@ -7,14 +7,14 @@ import { BottomTabs, SideNav, TopBar, type NavLink } from "./nav";
 // Shared look for every screen. Mobile-first: big touch targets, one column.
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-3 py-3 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
+  "w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
 export const smallInputClass =
   "w-full rounded-lg border border-line bg-surface px-2 py-2 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
-export const cardClass = "rounded-2xl border border-line bg-surface p-4 shadow-sm";
+export const cardClass = "card rounded-xl border border-line bg-surface p-3 shadow-sm";
 export const buttonClass =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-base font-semibold text-brand-ink shadow-sm transition hover:brightness-110 active:scale-[.99] disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-[15px] font-semibold text-brand-ink shadow-sm transition hover:brightness-110 active:scale-[.99] disabled:opacity-60";
 export const secondaryButtonClass =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium transition hover:bg-black/5 dark:hover:bg-white/10";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] font-medium transition hover:bg-black/5 dark:hover:bg-white/10";
 
 /** Wraps a page so its per-person content loads inside Suspense (required because every page reads the session). */
 export function sitePage<P extends object>(Content: (props: P) => Promise<ReactNode>) {
@@ -99,8 +99,8 @@ export function SiteShell({
       {site.isDemo ? <DemoBanner /> : null}
       <div className="mx-auto flex w-full max-w-6xl flex-1">
         <SideNav base={base} links={links} />
-        <main className="flex min-w-0 flex-1 flex-col px-4 pb-28 pt-5 lg:px-10 lg:pb-12 lg:pt-8">
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+        <main className="flex min-w-0 flex-1 flex-col px-3 pb-28 pt-4 lg:px-10 lg:pb-12 lg:pt-6">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
             <header className="flex flex-col gap-1">
               {back ? (
                 <Link href={back.href} className="inline-flex items-center gap-1 self-start text-sm font-medium text-muted hover:text-foreground">
@@ -108,7 +108,7 @@ export function SiteShell({
                   {back.label}
                 </Link>
               ) : null}
-              <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">{title}</h1>
+              <h1 className="text-xl font-bold tracking-tight lg:text-2xl">{title}</h1>
             </header>
             {query ? <Notice query={query} /> : null}
             {children}
@@ -131,7 +131,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">{children}</p>;
+  return <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">{children}</p>;
 }
 
 export function money(n: number | null | undefined): string {

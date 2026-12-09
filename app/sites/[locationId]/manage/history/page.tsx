@@ -80,7 +80,7 @@ export default sitePage(async function HistoryPage({ params, searchParams }: Pag
         ))}
       </nav>
       {data.changes.length === 0 && can(site, "manager", "admin") ? <Empty>No changes recorded yet.</Empty> : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {data.changes.map((c) => (
           <li key={c.id} className={`${cardClass} flex flex-col gap-1`}>
             <div className="flex items-start justify-between gap-3">

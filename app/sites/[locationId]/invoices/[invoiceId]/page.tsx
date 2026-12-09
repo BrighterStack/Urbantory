@@ -117,7 +117,7 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
       </form>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Lines</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Lines</h2>
         {inv.lines.map((l) => (
           <LineCard key={l.id} line={l} locked={locked} hidden={hidden} products={inv.products} units={inv.supplierId ? units : []} />
         ))}

@@ -254,3 +254,8 @@ Not built yet:
 - At Jack's request the new-order sheet has one row per item, not one per supplier product. Each row shows the need first (on hand, par, use per day, "need about X"), then "Order from": every supplier that sells the item, with price per count unit, pack, and arrival day. The usual supplier is chosen to start and the cheapest is marked.
 - Switching supplier recalculates the packs for that supplier's pack size, unless the buyer has typed their own amount.
 - Orders, receipts and invoices still reference supplier items (the hub rule is unchanged); only the buying decision moved to the item.
+
+## 2026-12-09 — Compact data lists
+
+- Lists of data (items, orders, invoices, credits, alerts, counts, receiving) are one bordered panel with thin lines between rows, not a stack of separate cards, so about twice as many rows fit on a phone. The style lives in one place (`.rows` in `app/globals.css`).
+- Buttons, inputs, filter chips, headings and page padding were slimmed to match. Text inputs stay at 16px so phones do not zoom in on them.

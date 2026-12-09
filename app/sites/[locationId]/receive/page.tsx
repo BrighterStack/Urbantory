@@ -19,9 +19,9 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
       {!canReceive ? <p className="text-sm opacity-70">Only a receiver, buyer, manager or admin can receive deliveries.</p> : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Expected deliveries</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Expected deliveries</h2>
         {data.expected.length === 0 ? <Empty>Nothing on order right now.</Empty> : null}
-        <ul className="flex flex-col gap-2">
+        <ul className="rows">
           {data.expected.map((o) => {
             const inner = (
               <>
@@ -56,7 +56,7 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
 
       {canReceive && data.suppliers.length > 0 ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">A delivery with no order</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">A delivery with no order</h2>
           <ul className="grid grid-cols-2 gap-2">
             {data.suppliers.map((s) => (
               <li key={s.id}>
@@ -70,9 +70,9 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Recently received</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Recently received</h2>
         {data.recent.length === 0 ? <Empty>No deliveries received yet.</Empty> : null}
-        <ul className="flex flex-col gap-2">
+        <ul className="rows">
           {data.recent.map((r) => (
             <li key={r.id}>
               <Link href={`/sites/${site.locationId}/receive/${r.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10`}>

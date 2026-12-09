@@ -95,7 +95,7 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
           ) : null}
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold">What moved it</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">What moved it</h2>
             {fc.movers.length === 0 && fc.topSpend.length === 0 ? <Empty>Nothing yet. This fills in as invoices are posted.</Empty> : null}
             {fc.movers.length > 0 ? (
               <ul className={`${cardClass} flex flex-col divide-y divide-black/10 text-sm dark:divide-white/15`}>
@@ -132,7 +132,7 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold">Day by day</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Day by day</h2>
             <ul className={`${cardClass} flex flex-col divide-y divide-black/10 text-sm dark:divide-white/15`}>
               {fc.days.map((d) => (
                 <li key={d.date} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">

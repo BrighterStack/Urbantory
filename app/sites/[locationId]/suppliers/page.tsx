@@ -19,7 +19,7 @@ export default sitePage(async function SuppliersPage({ params, searchParams }: P
         </Link>
       ) : null}
       {suppliers.length === 0 ? <Empty>No suppliers yet.</Empty> : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {suppliers.map((s) => (
           <li key={s.id}>
             <Link href={`${base}/${s.id}`} className={`${cardClass} flex flex-col gap-1 hover:bg-black/5 dark:hover:bg-white/10 ${s.active ? "" : "opacity-50"}`}>

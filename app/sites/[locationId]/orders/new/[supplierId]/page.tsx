@@ -76,7 +76,7 @@ export default sitePage(async function NewOrderPage({
             {belowMinimum ? " You are below it." : ""}
           </p>
           <ListSearch listId="order-lines" count={lines.length} placeholder="Search products" />
-          <ul id="order-lines" className="flex flex-col gap-2">
+          <ul id="order-lines" className="rows">
             {lines.map((l) => {
               const below = l.counted && l.par != null && l.onHand + l.onOrder < l.par;
               return (

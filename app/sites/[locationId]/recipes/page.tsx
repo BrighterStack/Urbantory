@@ -12,7 +12,7 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
   const subs = recipes.filter((r) => r.isSubRecipe);
 
   const list = (rows: typeof recipes) => (
-    <ul className="flex flex-col gap-2">
+    <ul className="rows">
       {rows.map((r) => (
         <li key={r.id}>
           <Link href={`${base}/${r.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10 ${r.active ? "" : "opacity-50"}`}>
@@ -46,9 +46,9 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
         </Link>
       ) : null}
       {recipes.length === 0 ? <Empty>No recipes yet.</Empty> : null}
-      {dishes.length > 0 ? <h2 className="text-lg font-semibold">Dishes</h2> : null}
+      {dishes.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Dishes</h2> : null}
       {list(dishes)}
-      {subs.length > 0 ? <h2 className="text-lg font-semibold">Made in-house (sauces, prep)</h2> : null}
+      {subs.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Made in-house (sauces, prep)</h2> : null}
       {list(subs)}
     </SiteShell>
   );

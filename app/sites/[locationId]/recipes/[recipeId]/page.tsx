@@ -46,7 +46,7 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
 
       {r ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Ingredients</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Ingredients</h2>
           {r.lines.length === 0 ? <Empty>No ingredients yet.</Empty> : null}
           <ul className={r.lines.length ? `${cardClass} flex flex-col divide-y divide-black/10 dark:divide-white/15` : ""}>
             {r.lines.map((l) => (

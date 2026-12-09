@@ -46,7 +46,7 @@ export default sitePage(async function AlertsPage({ params, searchParams }: Page
   return (
     <SiteShell site={site} title="Alerts" query={await searchParams}>
       {alerts.length === 0 ? <Empty>Nothing needs attention.</Empty> : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {alerts.map((a) => {
           const invoiceId = typeof a.payload.invoice_id === "string" ? a.payload.invoice_id : null;
           const id = (k: string) => (typeof a.payload[k] === "string" ? (a.payload[k] as string) : null);

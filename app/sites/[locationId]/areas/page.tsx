@@ -19,7 +19,7 @@ export default sitePage(async function AreasPage({ params, searchParams }: PageP
 
       {areas.length === 0 ? <Empty>No storage areas yet.</Empty> : null}
 
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {areas.map((a) =>
           canEdit ? (
             <li key={a.id} className={cardClass}>

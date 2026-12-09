@@ -144,7 +144,7 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
 
       {item ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Where you buy it</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Where you buy it</h2>
           {item.supplierItems.length === 0 ? <Empty>No supplier yet. Add one below so this item can be ordered.</Empty> : null}
           {item.supplierItems.map((si) =>
             canEdit ? (

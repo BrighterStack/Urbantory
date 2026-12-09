@@ -43,7 +43,7 @@ export default sitePage(async function CreditsPage({ params, searchParams }: Pag
         {open.length > 0 ? ` ${open.length} open, about ${money(owed)}.` : ""}
       </p>
       {credits.length === 0 ? <Empty>No credits.</Empty> : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {credits.map((c) => (
           <li key={c.id} className={`${cardClass} flex flex-col gap-2 ${c.status === "void" || c.status === "received" ? "opacity-60" : ""}`}>
             <div className="flex items-start justify-between gap-3">

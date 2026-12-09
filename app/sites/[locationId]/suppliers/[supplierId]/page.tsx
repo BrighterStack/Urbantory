@@ -97,11 +97,11 @@ export default sitePage(async function SupplierPage({
 
       {s ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Products from this supplier</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Products from this supplier</h2>
           {products.length === 0 ? (
             <Empty>None yet. Open an item and add this supplier under &quot;Where you buy it&quot;.</Empty>
           ) : null}
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {products.map((p) => (
               <li key={p.id}>
                 <Link href={`${base}/items/${p.itemId}`} className={`${cardClass} flex flex-col gap-1 hover:bg-black/5 dark:hover:bg-white/10 ${p.active ? "" : "opacity-50"}`}>

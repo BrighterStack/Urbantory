@@ -120,7 +120,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
           {message}
         </p>
       ) : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {items.map((item) => (
           <li
             key={item.id}

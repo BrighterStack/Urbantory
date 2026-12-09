@@ -56,15 +56,15 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
       ) : (
         <>
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">People</h2>
-            <ul className="flex flex-col gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">People</h2>
+            <ul className="rows">
               {[...people].map(([who, theirRoles]) => (
                 <li key={who} className={cardClass}>
                   <div className="break-all font-medium">
                     {who}
                     {who === user.email ? <span className="font-normal opacity-60"> (you)</span> : null}
                   </div>
-                  <ul className="mt-2 flex flex-col gap-2">
+                  <ul className="mt-2 rows">
                     {theirRoles.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
                         <span>
@@ -116,7 +116,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">Site settings</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Site settings</h2>
             <form action={renameSiteAction} className={`${cardClass} flex flex-col gap-3`}>
               <input type="hidden" name="locationId" value={site.locationId} />
               <label className="flex flex-col gap-1 text-sm font-medium">

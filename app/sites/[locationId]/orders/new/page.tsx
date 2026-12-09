@@ -32,12 +32,11 @@ export default sitePage(async function NewOrderPage({ params, searchParams }: Pa
             {needed > 0
               ? `${needed} item${needed === 1 ? " needs" : "s need"} ordering and ${needed === 1 ? "is" : "are"} filled in at the top.`
               : "Nothing is below its level right now."}{" "}
-            Each item shows what is needed first, then where to buy it. The usual supplier is chosen to start; switch it where another is cheaper or
-            arrives sooner. One order is made for each supplier.
+            Pick where to buy each one; one order is made per supplier.
           </p>
 
           <ListSearch listId="order-all-lines" count={sheet.items.length} placeholder="Search items or suppliers" />
-          <ul id="order-all-lines" className="flex flex-col gap-2">
+          <ul id="order-all-lines" className="rows">
             {sheet.items.map((i) => (
               <li key={i.itemId} className={`${cardClass} flex flex-col gap-2`}>
                 <span className="flex flex-col">

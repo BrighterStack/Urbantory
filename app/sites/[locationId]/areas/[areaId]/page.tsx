@@ -28,7 +28,7 @@ export default sitePage(async function WalkOrderPage({ params, searchParams }: P
         <form action={saveWalkOrderAction} className="flex flex-col gap-3">
           <input type="hidden" name="locationId" value={site.locationId} />
           <input type="hidden" name="areaId" value={areaId} />
-          <ul className="flex flex-col gap-2">
+          <ul className="rows">
             {data.items.map((i, index) => (
               <li key={i.itemId} className={`${cardClass} flex items-center justify-between gap-3`}>
                 <span className="min-w-0 font-medium">{i.name}</span>

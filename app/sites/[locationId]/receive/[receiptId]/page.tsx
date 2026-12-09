@@ -29,7 +29,7 @@ export default sitePage(async function ReceiptPage({ params, searchParams }: Pag
         Received {r.receivedAt}
         {r.receiverName ? ` by ${r.receiverName}` : ""}
       </p>
-      <ul className="flex flex-col gap-2">
+      <ul className="rows">
         {r.lines.map((l) => (
           <li key={l.id} className={`${cardClass} flex flex-col gap-2`}>
             <div className="flex items-center justify-between gap-3">
