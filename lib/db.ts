@@ -188,13 +188,15 @@ export type SiteSettings = {
   weeklyCountDay: number | null;
   /** Which brand's colors the location wears. */
   brand: "bun" | "bao";
+  /** The units items can be counted in here (already tidied). Left out when saving means leave as is. */
+  countUnits?: string[];
 };
 
 export async function getSiteSettings(q: Queryable, locationId: string): Promise<SiteSettings | null> {
   const res = await q.query(
     `select order_approval::text as "orderApproval", invoice_posting::text as "invoicePosting",
             invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct",
-            weekly_count_dow::int as "weeklyCountDay", brand
+            weekly_count_dow::int as "weeklyCountDay", brand, count_units as "countUnits"
      from location where id = $1`,
     [locationId],
   );
@@ -205,8 +207,8 @@ export async function getSiteSettings(q: Queryable, locationId: string): Promise
 export async function saveSiteSettings(q: Queryable, locationId: string, s: SiteSettings): Promise<boolean> {
   const res = await q.query(
     `update location set order_approval = $2::public.order_approval_mode, invoice_posting = $3::public.invoice_posting_mode,
-            invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6, brand = $7 where id = $1 returning id`,
-    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun"],
+            invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6, brand = $7, count_units = coalesce($8::text[], count_units) where id = $1 returning id`,
+    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun", s.countUnits ?? null],
   );
   return res.rows.length > 0;
 }

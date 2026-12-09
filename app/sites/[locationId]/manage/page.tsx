@@ -175,6 +175,14 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   </select>
                   <span className="text-xs font-normal opacity-70">On that day the Count screen asks for every area.</span>
                 </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Count units
+                  <input name="countUnits" required maxLength={600} defaultValue={(settings.countUnits ?? []).join(", ")} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">
+                    The units items can be counted in, separated by commas. People pick from this list on an item; they cannot type their own. Taking a unit off the list does not
+                    change items that already use it.
+                  </span>
+                </label>
                 <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
                   Save settings
                 </button>

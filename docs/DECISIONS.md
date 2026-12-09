@@ -152,3 +152,10 @@ Not built yet:
 - **Kept apart.** Demo locations carry `location.is_demo`. They never appear in the real corp view, the front door or the real location switcher, and real locations never appear in the demo.
 - **Built through the normal code.** The demo is filled by the same functions the screens use, as the signed-in person, so every check and security rule applies and the demo behaves like the real app. Only creating the two locations and granting the roles uses server access, and only for locations flagged demo.
 - **Who can open it.** Anyone who already has a role at a real location. Only an admin can start the demo over (old demo locations are switched off, not deleted).
+
+## 2026-12-09 — Count units are a list the admin sets
+
+- **No free typing.** "Counted in" and the extra count units on an item are picked from the location's list (`location.count_units`), which only an admin changes, in Settings. This stops "cs", "case" and "Cases" being three different units.
+- **Starting list:** each, lb, oz, case, pack, dozen, bottle, gallon, bag, box.
+- **Enforced when saving,** not just on the screen. A spreadsheet import with a unit that is not on the list is refused whole, with the unknown units named.
+- **Taking a unit off the list** does not change items that already use it; it only stops new use.

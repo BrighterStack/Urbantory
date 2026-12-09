@@ -245,7 +245,7 @@ describe("smaller rules", () => {
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(false);
     await conn.query(`insert into user_role (location_id, user_id, role) values ($1, $2, 'admin')`, [ids.siteA, ids.managerA]);
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(true);
-    expect(await as(ids.managerA, (q) => getSiteSettings(q, ids.siteA))).toEqual(wanted);
+    expect(await as(ids.managerA, (q) => getSiteSettings(q, ids.siteA))).toMatchObject(wanted);
 
     const seen = await as(ids.managerA, (q) => listChanges(q, ids.siteA, "location"));
     expect(seen[0]).toMatchObject({ table: "location", action: "update", changedBy: ids.managerA });
@@ -353,4 +353,24 @@ describe("demo mode", () => {
     expect((await openDemo(conn, ids.managerA)).every((d) => !d.empty)).toBe(true);
     expect((await openDemo(conn, ids.managerA, true)).every((d) => d.empty)).toBe(true);
   }, 240_000);
+});
+
+describe("count units", () => {
+  it("items can only use units from the location's list, which only an admin can change", async () => {
+    const { listCountUnits, cleanUnits } = await import("@/lib/data");
+    const item = (unit: string, id?: string) => as(ids.buyerA, (q) => saveItem(q, ids.siteA, { id, name: "Unit Test Sauce", costGroup: "food", units: [{ unit, factor: 1 }], areaIds: [] }));
+    await expect(item("squeeze bottle")).rejects.toThrow(/not on this location's list/);
+
+    const settings = (await as(ids.managerA, (q) => getSiteSettings(q, ids.siteA)))!;
+    const units = cleanUnits([...settings.countUnits!, " Squeeze Bottle ", "squeeze bottle"]);
+    expect(await as(ids.buyerA, (q) => saveSiteSettings(q, ids.siteA, { ...settings, countUnits: units }))).toBe(false);
+    expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, { ...settings, countUnits: units }))).toBe(true);
+    expect((await as(ids.buyerA, (q) => listCountUnits(q, ids.siteA))).filter((u) => u === "squeeze bottle")).toHaveLength(1);
+    const id = (await item("Squeeze Bottle"))!;
+
+    // Taking the unit off the list later does not break the item that already uses it.
+    await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, { ...settings }));
+    expect(await item("squeeze bottle", id)).toBe(id);
+    expect(() => cleanUnits([" "])).toThrow(/at least one/);
+  });
 });

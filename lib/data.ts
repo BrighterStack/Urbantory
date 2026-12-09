@@ -8,6 +8,21 @@ import type { Queryable } from "@/lib/db";
 /** A problem the person can fix (shown to them as-is). Anything else is treated as a bug. */
 export class UserError extends Error {}
 
+/** Tidies a list of count units: lower case, no blanks, no repeats. */
+export function cleanUnits(units: string[]): string[] {
+  const out = [...new Set(units.map((u) => u.trim().toLowerCase()).filter(Boolean))];
+  if (out.length === 0) throw new UserError("Keep at least one count unit.");
+  if (out.length > 40) throw new UserError("That is too many count units (40 at most).");
+  if (out.some((u) => u.length > 20)) throw new UserError("A count unit can be 20 letters at most.");
+  return out;
+}
+
+/** The units items can be counted in at this location (an admin sets the list in Settings). */
+export async function listCountUnits(q: Queryable, locationId: string): Promise<string[]> {
+  const res = await q.query(`select count_units as units from location where id = $1`, [locationId]);
+  return (res.rows[0] as { units: string[] } | undefined)?.units ?? [];
+}
+
 export const COST_GROUPS = ["food", "beverage", "packaging", "supplies"] as const;
 export type CostGroup = (typeof COST_GROUPS)[number];
 export const PROBLEMS = ["short", "damaged", "wrong_item", "substitution", "refused"] as const;
@@ -370,6 +385,13 @@ export async function saveItem(q: Queryable, locationId: string, input: ItemInpu
   if (new Set(units.map((u) => u.unit)).size !== units.length) throw new UserError("Each count unit must have a different name.");
   units[0].factor = 1;
   if (units.some((u) => !(u.factor > 0))) throw new UserError("Each extra unit needs how many base units it holds.");
+  // Units come from the location's own list (set by an admin). A unit the item already has stays allowed.
+  const allowed = new Set(await listCountUnits(q, locationId));
+  if (isUuid(input.id)) {
+    for (const u of await rows<{ unit: string }>(q, `select unit from item_unit where location_id = $1 and item_id = $2`, [locationId, input.id])) allowed.add(u.unit);
+  }
+  const unknown = units.filter((u) => !allowed.has(u.unit)).map((u) => u.unit);
+  if (unknown.length) throw new UserError(`"${unknown.join('", "')}" is not on this location's list of count units. An admin can add it in Settings.`);
   if (!input.areaIds.every(isUuid)) throw new UserError("Storage area not found.");
   if (input.priceJumpPct != null && !(input.priceJumpPct > 0 && input.priceJumpPct <= 500)) {
     throw new UserError("The price alert % must be between 1 and 500.");
@@ -1292,6 +1314,13 @@ export async function importCatalog(q: Queryable, locationId: string, input: imp
     [locationId],
   );
   const seenItems = new Set<string>();
+
+  // Check the units up front, so a spreadsheet with an unknown unit is refused whole, not half imported.
+  const allowedUnits = new Set(await listCountUnits(q, locationId));
+  const unknownUnits = [...new Set(input.filter((r) => !items.has(key(r.item))).map((r) => r.unit.trim().toLowerCase()).filter((u) => !allowedUnits.has(u)))];
+  if (unknownUnits.length) {
+    throw new UserError(`These count units are not on this location's list: ${unknownUnits.join(", ")}. Change them in the spreadsheet, or ask an admin to add them in Settings.`);
+  }
 
   for (const row of input) {
     let itemId = items.get(key(row.item));

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
+import { cleanUnits } from "@/lib/data";
 import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, asUser, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
 
 // Every action: (1) the person must be signed in, (2) the input is checked, (3) the change runs
@@ -101,7 +102,7 @@ export async function saveSettingsAction(formData: FormData) {
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun" }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")) }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));

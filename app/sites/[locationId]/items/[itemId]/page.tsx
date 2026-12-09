@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { COST_GROUPS, comparePrices, getItem, listAreas, listSuppliers, type SupplierItem } from "@/lib/data";
+import { COST_GROUPS, comparePrices, getItem, listAreas, listCountUnits, listSuppliers, type SupplierItem } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
 import { saveItemAction, saveSupplierItemAction } from "../actions";
@@ -12,8 +12,11 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
     item: isNew ? null : await getItem(q, locationId, itemId),
     areas: (await listAreas(q, locationId)).filter((a) => a.active),
     suppliers: (await listSuppliers(q, locationId)).filter((s) => s.active),
+    countUnits: await listCountUnits(q, locationId),
   }));
   const { item, areas, suppliers } = data;
+  // The location's list, plus any unit this item already uses that has since left the list.
+  const unitChoices = [...new Set([...data.countUnits, ...(item?.units.map((u) => u.unit) ?? [])])];
   if (!isNew && !item) notFound();
   const canEdit = can(site, "buyer", "manager", "admin");
   const base = `/sites/${site.locationId}`;
@@ -43,8 +46,17 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
           </Field>
 
           <div className="flex flex-col gap-2">
-            <Field label="Counted in" hint="The smallest unit you count this in: each, lb, oz, bottle. Par and minimum use this unit.">
-              <input name="unit1" required maxLength={20} defaultValue={item?.units[0]?.unit ?? ""} placeholder="each" className={inputClass} />
+            <Field label="Counted in" hint="The smallest unit you count this in. Par and minimum use this unit. An admin sets the list in Settings.">
+              <select name="unit1" required defaultValue={item?.units[0]?.unit ?? ""} className={inputClass}>
+                <option value="" disabled>
+                  Choose a unit
+                </option>
+                {unitChoices.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
             </Field>
             <p className="text-sm font-medium">Other units you count it in (optional)</p>
             {[2, 3, 4].map((n) => {
@@ -53,7 +65,14 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
                 <div key={n} className="flex items-end gap-2">
                   <label className="flex-1 text-xs font-medium">
                     Unit
-                    <input name={`unit${n}`} maxLength={20} defaultValue={u?.unit ?? ""} placeholder={n === 2 ? "case" : ""} className={smallInputClass} />
+                    <select name={`unit${n}`} defaultValue={u?.unit ?? ""} className={smallInputClass}>
+                      <option value="">None</option>
+                      {unitChoices.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label className="flex-1 text-xs font-medium">
                     Holds how many {baseUnit}
