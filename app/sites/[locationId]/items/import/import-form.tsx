@@ -18,12 +18,13 @@ export function ImportForm({ locationId, template }: { locationId: string; templ
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="locationId" value={locationId} />
       <label className="flex flex-col gap-1 text-sm font-medium">
-        Spreadsheet file (saved as CSV)
-        <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv" className={inputClass} />
+        Spreadsheet (saved as CSV), or a photo or PDF of a price list
+        <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv,application/pdf,image/jpeg,image/png,image/webp" className={inputClass} />
+        <span className="text-xs font-normal opacity-70">A photo or PDF is read for you, then shown below so you can check and correct it before importing.</span>
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Or paste the rows here
-        <textarea name="pasted" rows={5} placeholder={template} className={`${inputClass} font-mono text-xs`} />
+        <textarea key={state?.readText ?? "empty"} name="pasted" rows={state?.readText ? 10 : 5} defaultValue={state?.readText ?? ""} placeholder={template} className={`${inputClass} font-mono text-xs`} />
       </label>
       <div className="flex gap-2">
         <button type="submit" name="mode" value="check" disabled={busy} className={`${secondaryButtonClass} flex-1`}>
@@ -34,6 +35,11 @@ export function ImportForm({ locationId, template }: { locationId: string; templ
         </button>
       </div>
 
+      {state?.readText ? (
+        <p role="status" className="rounded-lg bg-amber-500/15 p-3 text-sm">
+          Read from your photo or PDF. Nothing is saved yet: check the rows in the box above against the page, fix anything wrong, then tap Import.
+        </p>
+      ) : null}
       {state?.error ? (
         <p role="alert" className="rounded-lg bg-red-600/10 p-3 text-sm text-red-700 dark:text-red-300">
           {state.error}

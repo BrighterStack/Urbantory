@@ -14,7 +14,7 @@ export default sitePage(async function ImportPage({ params, searchParams }: Page
         <>
           <div className={`${cardClass} flex flex-col gap-2 text-sm`}>
             <p>
-              Bring in items, suppliers and prices from a spreadsheet. One row per product a supplier sells. Save the spreadsheet as CSV first.
+              Bring in items, suppliers and prices from a spreadsheet. One row per product a supplier sells. Save the spreadsheet as CSV first, or take a photo of a printed price list or order guide and it is read for you.
             </p>
             <p>
               Needed columns: <b>Item</b>, <b>Cost group</b> (food, beverage, packaging or supplies) and <b>Count unit</b>. Optional: Category, Par, Min,

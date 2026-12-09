@@ -167,3 +167,10 @@ Not built yet:
 - **Daily use = what was bought.** Average bought per day over the last 28 days of posted invoices. It is not yet what was sold (that needs recipes and Toast sales for every item) and it does not know about busy days.
 - **Shown on each line:** use per day, days of stock left, a warning when stock runs out before the order arrives, price change against the previous price, the last order, and another supplier that sells the same item for less per count unit.
 - The sums live in `lib/ordering.ts` with their own tests.
+
+## 2026-12-09 — Every upload takes photos and PDFs, and reads them
+
+- **Catalog import** now takes a photo or PDF of a price list, order guide or stock sheet, as well as a CSV. The reader turns it into the same spreadsheet rows a person would paste; they are shown for checking and go through the same import checks. Rows read from a picture are never imported unseen.
+- **Invoices** already took PDFs and photos. **Receiving** photos stay photos (evidence), not read.
+- One shared rule for uploads that get read (`lib/upload.ts`): PDF, JPG, PNG or WebP, 9 MB at most, checked by the file's first bytes.
+- Reading needs `ANTHROPIC_API_KEY` set in Railway. Without it the screens say reading is not switched on and nothing breaks.

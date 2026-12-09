@@ -4,18 +4,9 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { isUuid } from "@/lib/data";
 import { asUser, can, getSite } from "@/lib/db";
 import { createInvoice } from "@/lib/invoices/data";
-import { READABLE_TYPES, readInvoice, readerConfigured, type ReadableType } from "@/lib/invoices/read";
+import { readInvoice, readerConfigured } from "@/lib/invoices/read";
+import { MAX_READABLE_BYTES, readableType } from "@/lib/upload";
 import { withNotice } from "@/lib/site";
-
-const MAX_BYTES = 9 * 1024 * 1024;
-
-function looksLike(bytes: Buffer, type: ReadableType): boolean {
-  const head = bytes.subarray(0, 12);
-  if (type === "application/pdf") return head.subarray(0, 5).toString("latin1") === "%PDF-";
-  if (type === "image/jpeg") return head[0] === 0xff && head[1] === 0xd8;
-  if (type === "image/png") return head.subarray(1, 4).toString("latin1") === "PNG";
-  return head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
-}
 
 /** Upload an invoice (PDF or photo), or start an empty one to type in. */
 export async function POST(request: Request, { params }: { params: Promise<{ locationId: string }> }) {
@@ -43,10 +34,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ loc
   let stored: { name: string; contentType: string; bytes: Buffer } | null = null;
   let read = null;
   if (file) {
-    if (file.size > MAX_BYTES) return back(withNotice(list, "error", "That file is too big (9 MB at most)."));
-    const type = READABLE_TYPES.find((t) => t === file.type);
+    if (file.size > MAX_READABLE_BYTES) return back(withNotice(list, "error", "That file is too big (9 MB at most)."));
     const bytes = Buffer.from(await file.arrayBuffer());
-    if (!type || !looksLike(bytes, type)) return back(withNotice(list, "error", "Upload a PDF, or a JPG or PNG photo."));
+    const type = readableType(file.type, bytes);
+    if (!type) return back(withNotice(list, "error", "Upload a PDF, or a JPG or PNG photo."));
     stored = { name: file.name, contentType: type, bytes };
     read = await readInvoice(bytes, type);
     if (read && !read.is_invoice) return back(withNotice(list, "error", "That does not look like an invoice."));

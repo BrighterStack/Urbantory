@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import type { ReadableType } from "../upload";
 
 // Step 4: read every line of an invoice (PDF or photo) with Claude.
 // The reader only reports what is printed. Matching, totals and prices are checked afterwards
@@ -42,8 +43,7 @@ const INSTRUCTIONS = `Read this supplier invoice for a restaurant and report exa
 - Use null for anything that is not printed. Do not work out or guess missing numbers.
 - If the document is not an invoice, set is_invoice to false and return no lines.`;
 
-export const READABLE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
-export type ReadableType = (typeof READABLE_TYPES)[number];
+export { READABLE_TYPES, type ReadableType } from "../upload";
 
 export function readerConfigured(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY);

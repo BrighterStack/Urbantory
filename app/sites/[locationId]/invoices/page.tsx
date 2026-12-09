@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { READABLE_ACCEPT } from "@/lib/upload";
 import { Empty, SiteShell, buttonClass, cardClass, inputClass, money, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
 import { INVOICE_STATUS_LABEL, listInvoices } from "@/lib/invoices/data";
@@ -28,7 +29,7 @@ export default sitePage(async function InvoicesPage({ params, searchParams }: Pa
                 ? "Upload the supplier's PDF or a photo. It is read for you, then checked. Reading takes up to a minute."
                 : "Upload the supplier's PDF or a photo to keep with the invoice, then type in the lines. (Automatic reading is not switched on yet.)"}
             </p>
-            <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/webp" className={inputClass} />
+            <input type="file" name="file" accept={READABLE_ACCEPT} className={inputClass} />
             <button type="submit" className={buttonClass}>
               Add invoice
             </button>
