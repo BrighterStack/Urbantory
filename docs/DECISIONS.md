@@ -224,3 +224,8 @@ Not built yet:
 - The Food cost screen now also shows the last 7 days worked out from counts: stock at the start + deliveries − stock now, over sales. This is what actually went out (sold, wasted or given away) and is not thrown off by a big delivery landing just before the week ends. The purchases figure stays as the day-to-day guide.
 - Stock is valued at today's price for both ends (no FIFO or average costing yet; a valuation method is still to be decided with the accountant).
 - Only food and drink items counted at or before the start of the week, and with a price, are included. The screen says how many are left out, and names items counted higher than is possible.
+
+## 2026-12-09 — Checked: BUN OS requires a confirmed email
+
+- Read from BUN OS's public sign-in settings (with the publishable key): sign-ups are open, but email auto-confirm is off, so a new sign-up must click the emailed link (or use Google) before the email counts as confirmed. Urbantory only hands out invited roles to a confirmed email, so an outsider cannot register someone's address and take their role. If BUN OS ever turns auto-confirm on, this stops being true.
+- Checked on the live site without signing in: pages redirect to the sign-in page, and "Continue with Google" reaches Google's own sign-in page. The return trip after choosing an account still needs a real person to try it.
