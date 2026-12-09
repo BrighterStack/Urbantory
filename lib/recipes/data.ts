@@ -1,0 +1,240 @@
+import { UserError, isUuid } from "@/lib/data";
+import type { Queryable } from "@/lib/db";
+import { costPercent, costPerBaseUnit, costRecipes, type ItemCost, type RecipeCost, type RecipeForCost } from "./cost";
+
+// Recipes, plate cost and the daily food cost %. Runs as the signed-in person (security rules apply).
+
+async function rows<T>(q: Queryable, text: string, params: unknown[] = []): Promise<T[]> {
+  return (await q.query(text, params)).rows as T[];
+}
+
+/** Every item with the latest price paid for it, per base unit. */
+export async function listItemCosts(q: Queryable, locationId: string): Promise<ItemCost[]> {
+  const items = await rows<{
+    itemId: string;
+    name: string;
+    reviewed: boolean;
+    units: { unit: string; factor: number }[];
+    suppliers: { pricedBy: "pack" | "weight"; lastPrice: number | null; unitsPerPack: number }[];
+  }>(
+    q,
+    `select it.id as "itemId", it.name, it.reviewed,
+            coalesce((select json_agg(json_build_object('unit', u.unit, 'factor', u.to_base_factor::float8) order by u.position)
+                      from item_unit u where u.item_id = it.id), '[]'::json) as units,
+            -- most recently priced supplier first
+            coalesce((select json_agg(json_build_object('pricedBy', si.priced_by::text, 'lastPrice', si.last_price::float8,
+                                                        'unitsPerPack', si.units_per_pack::float8)
+                                      order by (select max(ph.created_at) from price_history ph where ph.supplier_item_id = si.id) desc nulls last)
+                      from supplier_item si where si.item_id = it.id and si.active and si.last_price is not null), '[]'::json) as suppliers
+     from item it where it.location_id = $1 and it.active order by it.name`,
+    [locationId],
+  );
+  return items.map((i) => ({
+    itemId: i.itemId,
+    name: i.name,
+    reviewed: i.reviewed,
+    units: i.units,
+    costPerBase: i.suppliers.map((s) => costPerBaseUnit(s, i.units)).find((c) => c != null) ?? null,
+  }));
+}
+
+export type RecipeRow = {
+  id: string;
+  name: string;
+  isSubRecipe: boolean;
+  yieldQty: number;
+  yieldUnit: string | null;
+  menuPrice: number | null;
+  active: boolean;
+  cost: RecipeCost;
+  costPct: number | null;
+};
+
+type RecipeBase = Omit<RecipeRow, "cost" | "costPct"> & { lines: RecipeLine[] };
+export type RecipeLine = { id: string; itemId: string | null; subRecipeId: string | null; name: string; qty: number; unit: string };
+
+async function loadRecipes(q: Queryable, locationId: string): Promise<RecipeBase[]> {
+  return rows<RecipeBase>(
+    q,
+    `select r.id, r.name, r.is_sub_recipe as "isSubRecipe", r.yield_qty::float8 as "yieldQty", r.yield_unit as "yieldUnit",
+            r.menu_price::float8 as "menuPrice", r.active,
+            coalesce((select json_agg(json_build_object('id', l.id, 'itemId', l.item_id, 'subRecipeId', l.sub_recipe_id,
+                                                        'name', coalesce(it.name, sr.name), 'qty', l.qty::float8, 'unit', l.unit)
+                                      order by l.created_at, l.id)
+                      from recipe_line l left join item it on it.id = l.item_id left join recipe sr on sr.id = l.sub_recipe_id
+                      where l.recipe_id = r.id), '[]'::json) as lines
+     from recipe r where r.location_id = $1 order by r.is_sub_recipe, r.name`,
+    [locationId],
+  );
+}
+
+export async function listRecipes(q: Queryable, locationId: string): Promise<(RecipeRow & { lines: RecipeLine[] })[]> {
+  const [recipes, items] = [await loadRecipes(q, locationId), await listItemCosts(q, locationId)];
+  const costs = costRecipes(recipes as RecipeForCost[], items);
+  return recipes.map((r) => {
+    const cost = costs.get(r.id) ?? { batchCost: 0, cost: 0, complete: false, missing: [] };
+    return { ...r, cost, costPct: costPercent(cost.cost, r.menuPrice) };
+  });
+}
+
+export type RecipeInput = {
+  id?: string | null;
+  name: string;
+  isSubRecipe: boolean;
+  yieldQty: number | null;
+  yieldUnit: string;
+  menuPrice: number | null;
+  active: boolean;
+};
+
+export async function saveRecipe(q: Queryable, locationId: string, input: RecipeInput): Promise<string | null> {
+  const name = input.name.trim();
+  if (!name) throw new UserError("Give the recipe a name.");
+  const yieldQty = input.yieldQty ?? 1;
+  if (!(yieldQty > 0)) throw new UserError("Yield must be more than 0.");
+  if (input.isSubRecipe && !input.yieldUnit.trim()) throw new UserError("Say what the yield is measured in (for example oz).");
+  const values = [locationId, name, input.isSubRecipe, yieldQty, input.yieldUnit.trim() || null, input.isSubRecipe ? null : input.menuPrice, input.active];
+  try {
+    const res = input.id
+      ? await rows<{ id: string }>(
+          q,
+          `update recipe set name = $2, is_sub_recipe = $3, yield_qty = $4, yield_unit = $5, menu_price = $6, active = $7
+           where location_id = $1 and id = $8 returning id`,
+          [...values, input.id],
+        )
+      : await rows<{ id: string }>(
+          q,
+          `insert into recipe (location_id, name, is_sub_recipe, yield_qty, yield_unit, menu_price, active)
+           values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+          values,
+        );
+    return res[0]?.id ?? null;
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("recipe_location_id_name_key")) throw new UserError("There is already a recipe with that name.");
+    throw err;
+  }
+}
+
+/** Adds an ingredient: "item:<id>" or "recipe:<id>" (a sub-recipe). */
+export async function addRecipeLine(
+  q: Queryable,
+  locationId: string,
+  recipeId: string,
+  input: { source: string; qty: number | null; unit: string },
+): Promise<boolean> {
+  const [kind, id] = input.source.split(":");
+  if (!isUuid(id) || !isUuid(recipeId) || (kind !== "item" && kind !== "recipe")) throw new UserError("Choose an ingredient.");
+  if (!(input.qty != null && input.qty > 0)) throw new UserError("Enter how much goes in.");
+  if (kind === "recipe" && id === recipeId) throw new UserError("A recipe cannot contain itself.");
+  let unit = input.unit.trim();
+  if (kind === "item") {
+    const units = await rows<{ unit: string }>(q, `select unit from item_unit where item_id = $1 and location_id = $2 order by position`, [id, locationId]);
+    const match = units.find((u) => u.unit.toLowerCase() === unit.toLowerCase());
+    if (!match) throw new UserError(`Use one of this item's units: ${units.map((u) => u.unit).join(", ") || "none set"}.`);
+    unit = match.unit;
+  } else {
+    const sub = (await rows<{ unit: string | null }>(q, `select yield_unit as unit from recipe where id = $1 and location_id = $2 and is_sub_recipe`, [id, locationId]))[0];
+    if (!sub) throw new UserError("Choose a sub-recipe.");
+    unit = sub.unit ?? "portion";
+  }
+  const res = await rows(
+    q,
+    `insert into recipe_line (location_id, recipe_id, item_id, sub_recipe_id, qty, unit) values ($1, $2, $3, $4, $5, $6) returning id`,
+    [locationId, recipeId, kind === "item" ? id : null, kind === "recipe" ? id : null, input.qty, unit],
+  );
+  return res.length > 0;
+}
+
+export async function removeRecipeLine(q: Queryable, locationId: string, recipeId: string, lineId: string): Promise<boolean> {
+  if (!isUuid(lineId)) return false;
+  const res = await rows(q, `delete from recipe_line where location_id = $1 and recipe_id = $2 and id = $3 returning id`, [locationId, recipeId, lineId]);
+  return res.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Food cost %
+// ---------------------------------------------------------------------------
+
+export async function saveSalesDay(q: Queryable, locationId: string, date: string, netSales: number | null): Promise<boolean> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new UserError("Choose the day.");
+  if (!(netSales != null && netSales >= 0)) throw new UserError("Enter the day's net sales.");
+  const res = await rows(
+    q,
+    `insert into sales_day (location_id, business_date, net_sales) values ($1, $2::date, $3)
+     on conflict (location_id, business_date) do update set net_sales = excluded.net_sales, imported_at = now() returning id`,
+    [locationId, date, netSales],
+  );
+  return res.length > 0;
+}
+
+export type FoodCostDay = { date: string; label: string; sales: number | null; foodCost: number; other: number; pct: number | null };
+export type FoodCost = {
+  days: FoodCostDay[];
+  sales: number;
+  foodCost: number;
+  /** Food + beverage purchases as a share of sales, over days that have sales entered. */
+  pct: number | null;
+  /** How many of the days have sales entered. The % is only reliable when all of them do. */
+  salesDays: number;
+  movers: { name: string; supplierName: string; changePct: number; spend: number }[];
+  topSpend: { name: string; costGroup: string; spend: number }[];
+};
+
+/**
+ * Food cost % from purchases: posted invoice lines for food and beverage items (packaging and
+ * supplies are left out) divided by net sales. This is the purchases view; it becomes true
+ * usage once counts and recipes feed it.
+ */
+export async function getFoodCost(q: Queryable, locationId: string, days = 14): Promise<FoodCost> {
+  const span = Math.min(Math.max(Math.trunc(days), 1), 92);
+  const daily = await rows<{ date: string; label: string; sales: number | null; foodCost: number; other: number }>(
+    q,
+    `with d as (select generate_series(current_date - ($2::int - 1), current_date, interval '1 day')::date as day),
+     spend as (
+       select coalesce(i.invoice_date, i.posted_at::date) as day,
+              sum(il.line_total) filter (where it.cost_group in ('food', 'beverage')) as food,
+              sum(il.line_total) filter (where it.cost_group not in ('food', 'beverage')) as other
+       from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
+       join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
+       where i.location_id = $1 and i.status = 'posted' group by 1)
+     select to_char(d.day, 'YYYY-MM-DD') as date, to_char(d.day, 'Dy Mon DD') as label, s.net_sales::float8 as sales,
+            coalesce(sp.food, 0)::float8 as "foodCost", coalesce(sp.other, 0)::float8 as other
+     from d left join sales_day s on s.location_id = $1 and s.business_date = d.day left join spend sp on sp.day = d.day
+     order by d.day desc`,
+    [locationId, span],
+  );
+  const withSales = daily.filter((d) => d.sales != null && d.sales > 0);
+  const sales = withSales.reduce((sum, d) => sum + (d.sales ?? 0), 0);
+  // Deliveries do not line up with single days, so the headline uses the whole period.
+  const foodCost = daily.reduce((sum, d) => sum + d.foodCost, 0);
+
+  const movers = await rows<FoodCost["movers"][number]>(
+    q,
+    `select it.name, s.name as "supplierName", il.price_change_pct::float8 as "changePct", il.line_total::float8 as spend
+     from invoice i join invoice_line il on il.invoice_id = i.id
+     join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id join supplier s on s.id = i.supplier_id
+     where i.location_id = $1 and i.status = 'posted' and il.price_change_pct is not null and il.price_change_pct <> 0
+       and coalesce(i.invoice_date, i.posted_at::date) >= current_date - ($2::int - 1)
+     order by abs(il.price_change_pct * il.line_total) desc limit 8`,
+    [locationId, span],
+  );
+  const topSpend = await rows<FoodCost["topSpend"][number]>(
+    q,
+    `select it.name, it.cost_group::text as "costGroup", sum(il.line_total)::float8 as spend
+     from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
+     join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
+     where i.location_id = $1 and i.status = 'posted' and coalesce(i.invoice_date, i.posted_at::date) >= current_date - ($2::int - 1)
+     group by it.id order by 3 desc limit 8`,
+    [locationId, span],
+  );
+
+  return {
+    days: daily.map((d) => ({ ...d, pct: costPercent(d.foodCost, d.sales) })),
+    sales,
+    foodCost,
+    pct: costPercent(foodCost, sales),
+    salesDays: withSales.length,
+    movers,
+    topSpend,
+  };
+}

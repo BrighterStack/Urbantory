@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { Client } from "pg";
 
 // Runs the real migration files against an in-memory Postgres, so the schema and
 // security rules are tested without Docker or a Supabase project.
@@ -81,4 +83,25 @@ export async function asAnon<T>(db: PGlite, fn: () => Promise<T>): Promise<T> {
   } finally {
     await db.exec(`reset role;`);
   }
+}
+
+/**
+ * A test database reached through the same driver the live app uses ("pg"), so differences in
+ * how numbers and dates come back are caught in tests. Call close() when done.
+ */
+export async function createPgTestDb(seed?: (db: PGlite) => Promise<void>): Promise<{ conn: Client; close: () => Promise<void> }> {
+  const db = await createTestDb();
+  if (seed) await seed(db);
+  const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" });
+  await server.start();
+  const [host, port] = server.getServerConn().split(":");
+  const conn = new Client({ host, port: Number(port), user: "postgres", password: "postgres", database: "postgres", ssl: false });
+  await conn.connect();
+  return {
+    conn,
+    close: async () => {
+      await conn.end();
+      await server.stop();
+    },
+  };
 }

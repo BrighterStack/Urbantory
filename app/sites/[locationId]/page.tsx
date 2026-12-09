@@ -40,6 +40,16 @@ export default sitePage(async function SiteHome({ params, searchParams }: PagePr
         `${s.deliveriesExpected} deliver${s.deliveriesExpected === 1 ? "y" : "ies"} expected` +
         (s.deliveriesLate ? ` · ${s.deliveriesLate} late` : ""),
     },
+    { show: can(site, "buyer", "manager", "admin"), href: `${base}/invoices`, title: "Invoices", detail: "Upload, check and post" },
+    { show: can(site, "buyer", "manager", "admin"), href: `${base}/food-cost`, title: "Food cost", detail: "Food cost % and what moved it" },
+    { show: true, href: `${base}/recipes`, title: "Recipes", detail: "Plate cost per dish" },
+    {
+      show: can(site, "buyer", "manager", "admin"),
+      href: `${base}/credits`,
+      title: "Credits",
+      detail: `${s.openCredits} to request`,
+    },
+    { show: true, href: `${base}/alerts`, title: "Alerts", detail: "Shortages, price jumps, held invoices" },
     { show: true, href: `${base}/items`, title: "Items", detail: `${s.items} item${s.items === 1 ? "" : "s"}` },
     { show: true, href: `${base}/suppliers`, title: "Suppliers", detail: `${s.suppliers} supplier${s.suppliers === 1 ? "" : "s"}` },
     { show: true, href: `${base}/areas`, title: "Storage areas", detail: `${s.areas} area${s.areas === 1 ? "" : "s"}` },
@@ -61,10 +71,10 @@ export default sitePage(async function SiteHome({ params, searchParams }: PagePr
         </section>
       ) : null}
 
-      {s.openCredits > 0 ? (
-        <p className="rounded-lg bg-amber-500/15 p-3 text-sm">
-          {s.openCredits} credit{s.openCredits === 1 ? "" : "s"} to request from suppliers (refused deliveries).
-        </p>
+{s.openCredits > 0 ? (
+        <Link href={`${base}/credits`} className="rounded-lg bg-amber-500/15 p-3 text-sm underline">
+          {s.openCredits} credit{s.openCredits === 1 ? "" : "s"} to request from suppliers.
+        </Link>
       ) : null}
 
       <ul className="grid grid-cols-2 gap-3">

@@ -74,3 +74,15 @@ Not built yet:
 - Submitting a receipt closes its order, turns refused lines into credits and raises a shortage alert, all inside the database (migration 0006). A submitted receipt cannot be edited.
 - Sending a PO currently opens the buyer's own email or text app with the order written out, then they mark it sent. Sending from the app with a tracked link comes later.
 - Not built yet: photos at the door, offline counting, invoices, recipes and food cost.
+
+## 2026-12-09 — Invoices, offline counts, recipes and food cost (first version)
+
+- **Invoice reading** uses Claude (`claude-opus-5-5`) and only reports what is printed. Every money rule (totals within 2 cents, duplicate, code/name matching, unit conversion, price jump, billed vs received) is plain tested code in `lib/invoices/rules.ts`, re-run on every change. A misread is caught by the checks, not trusted.
+- Steps 2-7 hold the invoice ("Needs fixing"); steps 8-9 flag and continue. A person's product match is saved per supplier and reused.
+- **Posting** follows the per-site setting. The database itself refuses a post by a non-manager when approval is needed, and locks posted invoices and their lines.
+- Price-jump threshold defaults to 10% until the site sets its own (still an open question for Jack).
+- "Same supplier + date + total" duplicates can be overridden by a person; same invoice number cannot.
+- Invoice files are stored in the database for now and move to Supabase Storage on the switch. Arrival by email inbox is not built; upload only.
+- **Offline counting:** what is typed is kept on the phone, and a submitted count waits there until the server confirms it (same id, so it is stored once). The sheet must be opened while there is signal; it keeps working after signal is lost.
+- **Plate cost** uses the most recently paid price per item and follows sub-recipes. Unchecked or unpriced items make a recipe "incomplete" rather than silently cheap.
+- **Food cost %** is purchases-based for now: posted food and beverage invoice lines over net sales (packaging and supplies excluded). Sales are typed in by a manager until the Toast import exists. True usage-based cost needs Toast item sales linked to recipes.

@@ -31,7 +31,7 @@ function friendly(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
   if (message.includes("row-level security")) return "You don't have permission to do that.";
   // Messages the database raises on purpose are written for people.
-  for (const known of ["at least one admin", "is locked", "already been submitted", "Only a manager"]) {
+  for (const known of ["at least one admin", "is locked", "already been submitted", "Only a manager", "is posted", "passed its checks"]) {
     if (message.includes(known)) return message;
   }
   if (message.includes("duplicate key")) return "Something with that name already exists.";
