@@ -204,3 +204,28 @@ describe("change log", () => {
     await expect(db.query(`delete from change_log`)).rejects.toThrow(/cannot be changed/);
   });
 });
+
+describe("first site", () => {
+  const firstAdmin = "119f75ed-bef6-4e84-9a70-a0bfc621081d";
+
+  it("exists with one admin, who can rename the site and its entity", async () => {
+    const roles = await asUser(db, firstAdmin, () =>
+      db.query<{ site: string; role: string }>(
+        `select l.name as site, ur.role::text as role from user_role ur join location l on l.id = ur.location_id`,
+      ),
+    );
+    expect(roles.rows).toEqual([{ site: "Bun Burger Kitchen", role: "admin" }]);
+
+    const renamed = await asUser(db, firstAdmin, async () => {
+      const e = await db.query(`update entity set legal_name = 'Example Legal Name LLC' where name = 'Bun Burger Kitchen'`);
+      const l = await db.query(`update location set name = 'Bun Burger Kitchen - Lakewood' where name = 'Bun Burger Kitchen'`);
+      return [e.affectedRows, l.affectedRows];
+    });
+    expect(renamed).toEqual([1, 1]);
+  });
+
+  it("someone who is not an admin of that site cannot rename its entity", async () => {
+    const res = await asUser(db, ids.managerA, () => db.query(`update entity set name = 'Hacked'`));
+    expect(res.affectedRows).toBe(0);
+  });
+});

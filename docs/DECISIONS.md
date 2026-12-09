@@ -53,3 +53,9 @@ Not built yet:
 - Sign-in events in a database table instead of the server log.
 - A check with BUN OS that a person is still active there. Today someone disabled in BUN OS loses access here when their token runs out (up to about an hour); someone whose BUN OS roles are removed keeps their roles here until an admin removes them.
 - The rate limit is per server; if the app ever runs on several servers it needs a shared store.
+
+## 2026-12-09 — First site
+
+- **Bun Burger Kitchen (Lakewood NJ) is the first site**, created by migration with Jack as its first admin. Further roles are handed out by an admin.
+- **The entity is named "Bun Burger Kitchen" as a stand-in** until the exact legal name is known. An admin of a site can rename the site and its entity; a settings screen for this is still to be built.
+- **The app is live at `urbantory-production.up.railway.app`** (Railway-provided address).
