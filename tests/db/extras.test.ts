@@ -303,3 +303,23 @@ describe("weekly full count", () => {
     await conn.query(`update location set weekly_count_dow = null where id = $1`, [ids.siteA]);
   });
 });
+
+describe("corp view", () => {
+  it("shows each person only their own locations, and money only where they buy or manage", async () => {
+    const { getCorpView } = await import("@/lib/corp");
+    await conn.query(`insert into alert (location_id, type) values ($1, 'shortage')`, [ids.siteA]);
+    const manager = await as(ids.managerA, getCorpView);
+    expect(manager.sites.map((s) => s.locationId)).toEqual([ids.siteA]);
+    expect(manager.sites[0].money).not.toBeNull();
+    expect(manager.totals.openAlerts).toBeGreaterThan(0);
+    expect(manager.alerts.every((a) => a.locationId === ids.siteA)).toBe(true);
+
+    const counter = await as(ids.counterA, getCorpView);
+    expect(counter.sites[0].money).toBeNull();
+
+    const other = await as(ids.buyerB, getCorpView);
+    expect(other.sites.some((s) => s.locationId === ids.siteA)).toBe(false);
+    expect(other.alerts.some((a) => a.locationId === ids.siteA)).toBe(false);
+    expect(other.invoices.some((i) => i.locationId === ids.siteA)).toBe(false);
+  });
+});

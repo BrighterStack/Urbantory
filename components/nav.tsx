@@ -65,12 +65,13 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
                   </Link>
                 ))}
                 <div className="my-1 border-t border-line" />
-                {many ? (
-                  <Link role="menuitem" href="/" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
-                    <Icon name="grid" className="h-5 w-5 text-muted" />
-                    All locations at a glance
-                  </Link>
-                ) : null}
+                <Link role="menuitem" href="/corp" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
+                  <Icon name="grid" className="h-5 w-5 text-muted" />
+                  <span className="flex flex-col leading-tight">
+                    Corp view
+                    <span className="text-xs text-muted">All locations side by side</span>
+                  </span>
+                </Link>
                 <form action="/api/auth/logout" method="post">
                   <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                     <Icon name="signout" className="h-5 w-5 text-muted" />

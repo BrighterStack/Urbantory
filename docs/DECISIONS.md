@@ -138,3 +138,9 @@ Not built yet:
 - **Name:** the app is called Urbantory.
 - **Colors:** the two restaurant brands, taken from the BaoTimer project: Bun is black #0A0A0A and yellow #FFD100; Bao is cream #FEFAF3 and red #E43D2F. The page is cream with black ink. Each location has a brand (Manage → Brand colors) and its top bar, buttons and highlights wear that brand, so it is obvious which location you are in. Existing locations default to Bun.
 - **Google sign-in:** "Continue with Google" on the sign-in page. It goes through BUN OS (same accounts, same publishable key only; this app never sees a Google password). BUN OS must have this app's `/api/auth/callback` address on its redirect allow-list. BUN OS currently lets anyone with a Google account create an account there; such a person still sees nothing here until an admin gives them a role.
+
+## 2026-12-09 — Corp view and location view
+
+- **Two views.** The location view is everything inside one location (its own brand colors). The corp view (`/corp`) is the whole group on one screen: totals, every location side by side (counted, below par, deliveries, invoices waiting, alerts, food cost % and amount bought over 14 days), and what needs attention anywhere (open alerts, invoices waiting, orders waiting for approval), each tagged with its location and linking straight into it.
+- **Getting between them.** The location name in the top bar opens a menu with the other locations and "Corp view". The corp view has "Go to a location". People with one location land in it; people with several land on the corp view.
+- **Access is unchanged.** The corp view reads as the signed-in person, so it only ever shows locations they have a role at, and food cost only where they buy or manage. There is no separate "corp" role yet; someone who should see everything is given a role at each location.

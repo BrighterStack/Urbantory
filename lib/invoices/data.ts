@@ -729,6 +729,17 @@ export async function setCreditStatus(q: Queryable, locationId: string, creditId
   return res.length > 0;
 }
 
+export const ALERT_TITLE: Record<string, string> = {
+  price_jump: "Price jump",
+  below_par: "Below par",
+  order_not_received: "Order not received",
+  shortage: "Short delivery",
+  invoice_held: "Invoice needs fixing",
+  receipt_missing_invoice: "Delivery with no invoice",
+  missed_count: "Missed count",
+  count_gap: "Count does not match",
+};
+
 export type AlertRow = { id: string; type: string; payload: Record<string, unknown>; createdAt: string; resolved: boolean };
 
 /**

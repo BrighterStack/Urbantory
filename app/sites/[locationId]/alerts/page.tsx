@@ -1,20 +1,11 @@
 import Link from "next/link";
 import { Empty, SiteShell, cardClass, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
-import { listAlerts, raiseDueAlerts, type AlertRow } from "@/lib/invoices/data";
+import { listAlerts, raiseDueAlerts, type AlertRow, ALERT_TITLE } from "@/lib/invoices/data";
 import { loadSite } from "@/lib/site";
 import { resolveAlertAction } from "../invoices/actions";
 
-const TITLE: Record<string, string> = {
-  price_jump: "Price jump",
-  below_par: "Below par",
-  order_not_received: "Order not received",
-  shortage: "Short delivery",
-  invoice_held: "Invoice needs fixing",
-  receipt_missing_invoice: "Delivery with no invoice",
-  missed_count: "Missed count",
-  count_gap: "Count does not match",
-};
+const TITLE = ALERT_TITLE;
 
 function describe(a: AlertRow): string {
   const p = a.payload;
