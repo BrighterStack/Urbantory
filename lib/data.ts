@@ -1258,3 +1258,86 @@ export async function getSiteSummary(q: Queryable, locationId: string): Promise<
   );
   return res[0];
 }
+
+// ---- Catalog import ---------------------------------------------------------------------
+
+export type ImportSummary = { itemsAdded: number; itemsKept: number; suppliersAdded: number; productsAdded: number; productsUpdated: number };
+
+/**
+ * Adds a checked spreadsheet to the catalog. Items and suppliers are found by name and never
+ * overwritten; a new item starts as "not reviewed", so it cannot feed plate costs until a person
+ * has looked at it. A supplier's product is found by its code (or description) and updated, with
+ * a changed price added to the price history. Runs as the signed-in person, all or nothing.
+ */
+export async function importCatalog(q: Queryable, locationId: string, input: import("./catalog/import").ImportRow[]): Promise<ImportSummary> {
+  const summary: ImportSummary = { itemsAdded: 0, itemsKept: 0, suppliersAdded: 0, productsAdded: 0, productsUpdated: 0 };
+  const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const items = new Map((await rows<{ id: string; name: string }>(q, `select id, name from item where location_id = $1`, [locationId])).map((i) => [key(i.name), i.id]));
+  const suppliers = new Map((await rows<{ id: string; name: string }>(q, `select id, name from supplier where location_id = $1`, [locationId])).map((s) => [key(s.name), s.id]));
+  const products = await rows<{ id: string; supplierId: string; itemId: string; code: string | null; description: string }>(
+    q,
+    `select id, supplier_id as "supplierId", item_id as "itemId", supplier_code_normalized as code, description from supplier_item where location_id = $1`,
+    [locationId],
+  );
+  const seenItems = new Set<string>();
+
+  for (const row of input) {
+    let itemId = items.get(key(row.item));
+    if (!itemId) {
+      const created = await saveItem(q, locationId, {
+        name: row.item,
+        costGroup: row.costGroup,
+        category: row.category,
+        par: row.par,
+        min: row.min,
+        reviewed: false,
+        units: [{ unit: row.unit, factor: 1 }],
+        areaIds: [],
+      });
+      if (!created) throw new UserError("Only a buyer, manager or admin can import the catalog.");
+      itemId = created;
+      items.set(key(row.item), itemId);
+      seenItems.add(itemId);
+      summary.itemsAdded += 1;
+    } else if (!seenItems.has(itemId)) {
+      seenItems.add(itemId);
+      summary.itemsKept += 1;
+    }
+    if (!row.supplier || row.unitsPerPack == null) continue;
+
+    let supplierId = suppliers.get(key(row.supplier));
+    if (!supplierId) {
+      const created = await saveSupplier(q, locationId, { name: row.supplier, active: true });
+      if (!created) throw new UserError("Only a buyer, manager or admin can import the catalog.");
+      supplierId = created;
+      suppliers.set(key(row.supplier), supplierId);
+      summary.suppliersAdded += 1;
+    }
+    const code = normalizeSupplierCode(row.code);
+    const description = row.description ?? row.item;
+    const existing = products.find(
+      (p) => p.supplierId === supplierId && (code ? p.code === code : p.itemId === itemId && key(p.description) === key(description)),
+    );
+    if (existing && existing.itemId !== itemId) {
+      throw new UserError(`Line ${row.line}: code ${row.code} at ${row.supplier} already belongs to a different item. Fix the file or the catalog, then import again.`);
+    }
+    const id = await saveSupplierItem(q, locationId, {
+      id: existing?.id ?? null,
+      itemId,
+      supplierId,
+      code: row.code,
+      description,
+      packDescription: row.pack,
+      unitsPerPack: row.unitsPerPack,
+      pricedBy: row.pricedBy,
+      price: row.price,
+    });
+    if (!id) throw new UserError("Only a buyer, manager or admin can import the catalog.");
+    if (existing) summary.productsUpdated += 1;
+    else {
+      products.push({ id, supplierId, itemId, code, description });
+      summary.productsAdded += 1;
+    }
+  }
+  return summary;
+}

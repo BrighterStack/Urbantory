@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   closeMonth,
+  importCatalog,
   comparePrices,
   findCountGaps,
   getItem,
@@ -250,5 +251,37 @@ describe("smaller rules", () => {
     expect(seen[0].newRow?.price_jump_pct).toBe(7.5);
     expect(await as(ids.counterA, (q) => listChanges(q, ids.siteA))).toEqual([]);
     expect(await as(ids.buyerB, (q) => listChanges(q, ids.siteA))).toEqual([]);
+  });
+});
+
+describe("catalog import", () => {
+  const csv = [
+    "Item,Cost group,Count unit,Par,Supplier,Supplier code,Supplier description,Units per pack,Price",
+    "Import Pickles,food,each,10,Import Foods,PK-001,Pickle chips 1gal,4,22.00",
+    "Import Pickles,food,each,10,Other Foods,77,Pickles gallon,4,25.00",
+    "Import Lids,packaging,each,,,,,,",
+  ].join("\n");
+
+  it("adds items, suppliers and prices once, and a second import only updates prices", async () => {
+    const { parseCatalogImport } = await import("@/lib/catalog/import");
+    const first = await as(ids.buyerA, (q) => importCatalog(q, ids.siteA, parseCatalogImport(csv).rows));
+    expect(first).toEqual({ itemsAdded: 2, itemsKept: 0, suppliersAdded: 2, productsAdded: 2, productsUpdated: 0 });
+    const item = (await conn.query(`select reviewed, par::float8 as par from item where location_id = $1 and name = 'Import Pickles'`, [ids.siteA])).rows[0];
+    expect(item).toEqual({ reviewed: false, par: 10 });
+
+    const again = await as(ids.buyerA, (q) => importCatalog(q, ids.siteA, parseCatalogImport(csv.replace("22.00", "24.00").replace("PK-001", "pk001")).rows));
+    expect(again).toEqual({ itemsAdded: 0, itemsKept: 2, suppliersAdded: 0, productsAdded: 0, productsUpdated: 2 });
+    const prices = (await conn.query(
+      `select ph.price::float8 as price from price_history ph join supplier_item si on si.id = ph.supplier_item_id
+       where si.location_id = $1 and si.supplier_code_normalized = 'PK001' order by ph.price`, [ids.siteA])).rows.map((r: Row) => r.price);
+    expect(prices).toEqual([22, 24]);
+  });
+
+  it("is refused for people who cannot change the catalog, and saves nothing", async () => {
+    const { parseCatalogImport } = await import("@/lib/catalog/import");
+    const rows = parseCatalogImport("Item,Cost group,Count unit\nSneaky Item,food,each\n").rows;
+    await expect(as(ids.counterA, (q) => importCatalog(q, ids.siteA, rows))).rejects.toThrow();
+    await expect(as(ids.buyerB, (q) => importCatalog(q, ids.siteA, rows))).rejects.toThrow();
+    expect((await conn.query(`select count(*)::int as n from item where name = 'Sneaky Item'`)).rows[0].n).toBe(0);
   });
 });

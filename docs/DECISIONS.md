@@ -116,3 +116,9 @@ Not built yet:
 - **Recount:** when a count is higher than is possible (last count + deliveries, over 10% and at least 1 over), the phone asks once to count that item again before saving. No signal means no question, so a count is never held up; the database still raises the count-gap alert. The 10% is a placeholder until Jack gives the real threshold.
 - **Change history:** managers and admins see who changed what and when (Manage → Change history), latest 200, filter by kind.
 - **Not built, waiting on answers:** weekly full count (needs the count day), photo + note after a failed recount (revisit with Izzy).
+
+## 2026-12-09 — Catalog import from a spreadsheet
+
+- Items → "Import from a spreadsheet" takes a CSV (file or pasted), one row per product a supplier sells. It accepts common column names, so a MarketMan export should need little or no reshaping; adjust the column list in `lib/catalog/import.ts` once the real export is seen.
+- Cleans, not copies: a row with a pack size that does not read cleanly (e.g. "8.33 x 12 EA") is left out and explained unless "Units per pack" is given. Existing items and suppliers are never overwritten. New items start "not reviewed". Importing twice creates no doubles; a changed price goes into the price history.
+- History of old orders and invoices is not imported.

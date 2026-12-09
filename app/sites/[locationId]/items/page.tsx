@@ -28,6 +28,11 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
           Add an item
         </Link>
       ) : null}
+      {can(site, "buyer", "manager", "admin") ? (
+        <Link href={`${base}/import`} className="text-sm underline">
+          Import from a spreadsheet
+        </Link>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {filterLink("All", base, !group && !belowOnly)}
