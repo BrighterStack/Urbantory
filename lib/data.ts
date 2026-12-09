@@ -760,6 +760,7 @@ export async function closeMonth(q: Queryable, locationId: string): Promise<numb
 // ---------------------------------------------------------------------------
 export type OrderSheetLine = {
   supplierItemId: string;
+  itemId: string;
   itemName: string;
   description: string;
   packDescription: string | null;
@@ -791,7 +792,7 @@ export async function getOrderSheet(q: Queryable, locationId: string, supplierId
   const lines = await rows<Omit<OrderSheetLine, "suggested">>(
     q,
     `${STOCK_CTE}
-     select si.id as "supplierItemId", i.name as "itemName", si.description, si.pack_description as "packDescription",
+     select si.id as "supplierItemId", i.id as "itemId", i.name as "itemName", si.description, si.pack_description as "packDescription",
             si.units_per_pack::float8 as "unitsPerPack", si.priced_by::text as "pricedBy", si.last_price::float8 as "lastPrice",
             (select u.unit from item_unit u where u.item_id = i.id and u.position = 1) as "baseUnit",
             i.par::float8 as par, s.on_hand as "onHand", s.on_order as "onOrder", s.counted

@@ -324,13 +324,25 @@ describe("one order sheet across every supplier", () => {
     const cupsSi = await sell(cups, paper, "SP-1");
     await count(area1, [{ itemId: cream, qty: { each: 4 } }, { itemId: cups, qty: { each: 50 } }]);
 
+    // The same cream is also sold by the paper supplier, in bigger packs and cheaper per unit.
+    const creamBulk = await run((q) => saveSupplierItem(q, site, { itemId: cream, supplierId: paper, code: "SC-BULK", description: "Cream bulk", unitsPerPack: 20, pricedBy: "pack", price: 16 })) as string;
+
     const sheet = await run((q) => getOrderSheetAll(q, site));
-    const creamLine = sheet.lines.find((l) => l.supplierItemId === creamSi)!;
-    const cupsLine = sheet.lines.find((l) => l.supplierItemId === cupsSi)!;
-    expect(creamLine).toMatchObject({ supplierName: "Sheet Test Dairy", suggested: 3 }); // 26 short, packs of 10
-    expect(cupsLine.suggested).toBe(0);
-    expect(sheet.lines.indexOf(creamLine)).toBeLessThan(sheet.lines.indexOf(cupsLine));
-    expect(sheet.suppliers.find((s) => s.id === dairy)).toMatchObject({ needed: 1, suggestedTotal: 30 });
+    const creamRow = sheet.items.find((i) => i.itemId === cream)!;
+    const cupsRow = sheet.items.find((i) => i.itemId === cups)!;
+    // One row per item, however many suppliers sell it. The need is worked out first: 26 short of par.
+    expect(sheet.items.filter((i) => i.itemId === cream)).toHaveLength(1);
+    expect(creamRow).toMatchObject({ onHand: 4, par: 30 });
+    expect(creamRow.needQty).toBeGreaterThanOrEqual(26);
+    // Then where to buy it: each supplier with its own pack count and price per unit.
+    expect(creamRow.options.map((o) => [o.supplierName, o.packs, o.perUnit, o.cheapest])).toEqual([
+      ["Sheet Test Paper", 2, 0.8, true],
+      ["Sheet Test Dairy", 3, 1, false],
+    ]);
+    expect(creamRow.options.filter((o) => o.usual)).toHaveLength(1);
+    expect(creamBulk).toBeTruthy();
+    expect(cupsRow.needQty).toBe(0);
+    expect(sheet.items.indexOf(creamRow)).toBeLessThan(sheet.items.indexOf(cupsRow));
 
     await expect(run((q) => createOrdersFromSheet(q, site, []))).rejects.toThrow(/at least one item/);
     await expect(withUser(conn, ids.counterA, (q) => createOrdersFromSheet(q, site, [{ supplierItemId: creamSi, qty: 1 }]))).rejects.toThrow();
@@ -340,7 +352,7 @@ describe("one order sheet across every supplier", () => {
     expect(first.lines.map((l) => [l.itemName, l.qty])).toEqual([["Sheet Cream", 3]]);
     expect(first.expectedDate).not.toBeNull();
     // What is now on order is not suggested again.
-    expect((await run((q) => getOrderSheetAll(q, site))).lines.find((l) => l.supplierItemId === creamSi)!.suggested).toBe(0);
+    expect((await run((q) => getOrderSheetAll(q, site))).items.find((i) => i.itemId === cream)!.needQty).toBe(0);
   });
 });
 

@@ -34,6 +34,8 @@ export type PlanLine = OrderSheetLine &
      * same shortfall is not ordered from every supplier that sells it.
      */
     usualSupplier: string | null;
+    /** Packs needed if the item were ordered from this supplier, whether or not it is the usual one. */
+    packsHere: number;
   };
 
 export type OrderPlan = { supplier: Supplier; schedule: Schedule; lines: PlanLine[] };
@@ -177,6 +179,7 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
       ...l,
       ...need,
       suggested: usualSupplier ? 0 : needPacks,
+      packsHere: needPacks,
       usualSupplier,
       min: e?.min ?? null,
       usagePerDay,
@@ -192,41 +195,104 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
 
 // ---- One order sheet across every supplier -----------------------------------
 
-export type SheetLine = PlanLine & { supplierId: string; supplierName: string; deliveryDate: string };
-export type OrderSheet = {
-  lines: SheetLine[];
-  suppliers: { id: string; name: string; deliveryDate: string; orderDate: string; orderInDays: number; minimumOrder: number | null; needed: number; suggestedTotal: number }[];
+export type ItemOption = {
+  supplierItemId: string;
+  supplierId: string;
+  supplierName: string;
+  description: string;
+  packDescription: string | null;
+  unitsPerPack: number;
+  packCost: number | null;
+  /** Price per count unit, so suppliers with different pack sizes compare fairly. */
+  perUnit: number | null;
+  orderDate: string;
+  deliveryDate: string;
+  /** Packs needed if ordered from this supplier (pack sizes and delivery days differ). */
+  packs: number;
+  usual: boolean;
+  cheapest: boolean;
 };
+export type ItemNeed = {
+  itemId: string;
+  itemName: string;
+  baseUnit: string | null;
+  onHand: number;
+  onOrder: number;
+  par: number | null;
+  counted: boolean;
+  usagePerDay: number | null;
+  daysLeft: number | null;
+  /** Roughly how much is needed, in the item's count unit. 0 when nothing is needed. */
+  needQty: number;
+  /** Runs out before the usual supplier's order would arrive. */
+  runsShort: boolean;
+  options: ItemOption[];
+};
+export type OrderSheet = { items: ItemNeed[] };
 
 /**
- * Everything that can be ordered, from every active supplier, on one sheet: what needs ordering
- * first. An item sold by several suppliers is only filled in on its usual supplier's row, so a
- * shortfall is suggested once. The buyer starts from what the kitchen needs, not from a supplier.
+ * The order sheet starts from items, not suppliers. For each item: what is on hand, how fast it
+ * goes, and how much is needed. Only then, where to buy it: every supplier that sells it, with
+ * the price per count unit and the delivery day, the usual one chosen to begin with.
  */
 export async function getOrderSheetAll(q: Queryable, locationId: string): Promise<OrderSheet> {
   const suppliers = (await listSuppliers(q, locationId)).filter((s) => s.active);
-  const sheet: OrderSheet = { lines: [], suppliers: [] };
+  const byItem = new Map<string, ItemNeed>();
   for (const s of suppliers) {
     const plan = await getOrderPlan(q, locationId, s.id);
-    if (!plan || plan.lines.length === 0) continue;
-    const packCostOf = (l: PlanLine) => (l.lastPrice == null ? 0 : l.pricedBy === "weight" ? l.lastPrice * l.unitsPerPack : l.lastPrice);
-    const needed = plan.lines.filter((l) => l.suggested > 0);
-    sheet.suppliers.push({
-      id: s.id,
-      name: s.name,
-      deliveryDate: plan.schedule.deliveryDate,
-      orderDate: plan.schedule.orderDate,
-      orderInDays: plan.schedule.orderInDays,
-      minimumOrder: plan.supplier.minimumOrder,
-      needed: needed.length,
-      suggestedTotal: Math.round(needed.reduce((sum, l) => sum + l.suggested * packCostOf(l), 0) * 100) / 100,
-    });
-    for (const l of plan.lines) sheet.lines.push({ ...l, supplierId: s.id, supplierName: s.name, deliveryDate: plan.schedule.deliveryDate });
+    if (!plan) continue;
+    for (const l of plan.lines) {
+      const item: ItemNeed = byItem.get(l.itemId) ?? {
+        itemId: l.itemId,
+        itemName: l.itemName,
+        baseUnit: l.baseUnit,
+        onHand: l.onHand,
+        onOrder: l.onOrder,
+        par: l.par,
+        counted: l.counted,
+        usagePerDay: l.usagePerDay,
+        daysLeft: l.daysLeft,
+        needQty: 0,
+        runsShort: false,
+        options: [],
+      };
+      const priced = l.lastPrice != null && l.unitsPerPack > 0;
+      item.options.push({
+        supplierItemId: l.supplierItemId,
+        supplierId: s.id,
+        supplierName: s.name,
+        description: l.description,
+        packDescription: l.packDescription,
+        unitsPerPack: l.unitsPerPack,
+        packCost: l.lastPrice == null ? null : l.pricedBy === "weight" ? l.lastPrice * l.unitsPerPack : l.lastPrice,
+        perUnit: priced ? (l.pricedBy === "weight" ? l.lastPrice! : l.lastPrice! / l.unitsPerPack) : null,
+        orderDate: plan.schedule.orderDate,
+        deliveryDate: plan.schedule.deliveryDate,
+        packs: l.packsHere,
+        usual: l.usualSupplier == null,
+        cheapest: false,
+      });
+      if (l.usualSupplier == null) {
+        item.runsShort = l.runsShort && l.packsHere > 0;
+        item.needQty = l.packsHere * l.unitsPerPack;
+      }
+      byItem.set(l.itemId, item);
+    }
+  }
+  const items = [...byItem.values()];
+  for (const item of items) {
+    // Exactly one usual supplier (the first, if history does not single one out), and the cheapest per count unit marked.
+    const usual = item.options.find((o) => o.usual) ?? item.options[0];
+    for (const o of item.options) o.usual = o === usual;
+    if (item.needQty === 0) item.needQty = usual.packs * usual.unitsPerPack;
+    const priced = item.options.filter((o) => o.perUnit != null);
+    if (priced.length > 1) priced.reduce((best, o) => (o.perUnit! < best.perUnit! ? o : best)).cheapest = true;
+    item.options.sort((a, b) => Number(b.usual) - Number(a.usual) || (a.perUnit ?? Infinity) - (b.perUnit ?? Infinity));
   }
   // What needs ordering first (most urgent on top), then everything else by name.
-  const rank = (l: SheetLine) => (l.runsShort && l.suggested > 0 ? 0 : l.suggested > 0 ? 1 : 2);
-  sheet.lines.sort((a, b) => rank(a) - rank(b) || a.itemName.localeCompare(b.itemName) || a.supplierName.localeCompare(b.supplierName));
-  return sheet;
+  const rank = (i: ItemNeed) => (i.runsShort ? 0 : i.needQty > 0 ? 1 : 2);
+  items.sort((a, b) => rank(a) - rank(b) || a.itemName.localeCompare(b.itemName));
+  return { items };
 }
 
 /**
