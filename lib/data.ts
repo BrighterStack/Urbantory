@@ -564,6 +564,43 @@ export function getCountSheet(q: Queryable, locationId: string, areaId: string):
   );
 }
 
+export type WalkOrderItem = { itemId: string; name: string };
+
+/** The items kept in an area, in the order the count sheet lists them. */
+export function listWalkOrder(q: Queryable, locationId: string, areaId: string): Promise<WalkOrderItem[]> {
+  return rows<WalkOrderItem>(
+    q,
+    `select i.id as "itemId", i.name
+     from item_storage s join item i on i.id = s.item_id and i.active
+     where s.location_id = $1 and s.storage_area_id = $2
+     order by s.sort_order, i.name`,
+    [locationId, areaId],
+  );
+}
+
+/**
+ * Set the order items appear in on an area's count sheet. Positions are whatever numbers the
+ * person typed; they are tidied to 1, 2, 3... (ties go by name). Returns false when nothing was
+ * saved (not allowed, or no such area).
+ */
+export async function saveWalkOrder(q: Queryable, locationId: string, areaId: string, positions: { itemId: string; position: number }[]): Promise<boolean> {
+  if (!isUuid(areaId)) return false;
+  const given = new Map(positions.filter((p) => isUuid(p.itemId)).map((p) => [p.itemId, p.position]));
+  const current = await listWalkOrder(q, locationId, areaId);
+  const ordered = current
+    .map((item, index) => ({ ...item, at: given.get(item.itemId) ?? Number.MAX_SAFE_INTEGER, was: index }))
+    .sort((a, b) => a.at - b.at || a.name.localeCompare(b.name) || a.was - b.was);
+  let changed = 0;
+  for (const [index, item] of ordered.entries()) {
+    const res = await q.query(
+      `update item_storage set sort_order = $4 where location_id = $1 and storage_area_id = $2 and item_id = $3 returning id`,
+      [locationId, areaId, item.itemId, index + 1],
+    );
+    changed += res.rows.length;
+  }
+  return changed > 0;
+}
+
 export type CountEntry = { itemId: string; qty: Record<string, number> };
 export type CountGap = { itemId: string; name: string; counted: number; expected: number; unit: string };
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
 import { listAreas } from "@/lib/data";
 import { can } from "@/lib/db";
@@ -39,9 +40,9 @@ export default sitePage(async function AreasPage({ params, searchParams }: PageP
                   <label className="flex items-center gap-2">
                     <input type="checkbox" name="active" defaultChecked={a.active} className="size-5" /> In use
                   </label>
-                  <span className="opacity-70">
-                    {a.itemCount} item{a.itemCount === 1 ? "" : "s"}
-                  </span>
+                  <Link href={`/sites/${site.locationId}/areas/${a.id}`} className="underline">
+                    {a.itemCount} item{a.itemCount === 1 ? "" : "s"} · walk order
+                  </Link>
                   <button type="submit" className={secondaryButtonClass}>
                     Save
                   </button>

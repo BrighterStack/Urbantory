@@ -198,3 +198,7 @@ Not built yet:
 - Demo locations never use the paid photo/PDF reader.
 - A signed-in admin cannot flip a location between real and demo or move it to another company; the database refuses it.
 - A location that has been switched off can no longer be opened.
+
+## 2026-12-09 — Walk order for count sheets
+
+- Each storage area has a "walk order" screen (Storage areas, then the item count link). Number the items in the order you pass them and the count sheet follows it. Shelves inside an area are not used yet; one ordered list per area is enough for now.

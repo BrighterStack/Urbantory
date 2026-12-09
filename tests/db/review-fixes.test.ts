@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
+import { getCountSheet, listWalkOrder, saveWalkOrder, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
 import { createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
@@ -183,6 +183,21 @@ describe("invoices", () => {
     // Both prices are still in the history.
     expect((await conn.query(`select count(*)::int as n from price_history where supplier_item_id = $1 and source = 'invoice'`, [si])).rows[0].n).toBe(2);
     expect(await run((q) => listCredits(q, site))).toBeDefined();
+  });
+});
+
+describe("walk order", () => {
+  it("the count sheet follows the order set for the area, and a counter cannot change it", async () => {
+    await run((q) => saveArea(q, site, { name: "Walk Test Shelf", sortOrder: 60, active: true }));
+    const area = (await run((q) => listAreas(q, site))).find((a) => a.name === "Walk Test Shelf")!.id;
+    const a = await item("Walk Apples", [area]);
+    const b = await item("Walk Bananas", [area]);
+    const c = await item("Walk Cherries", [area]);
+    expect((await run((q) => getCountSheet(q, site, area))).map((i) => i.name)).toEqual(["Walk Apples", "Walk Bananas", "Walk Cherries"]);
+    expect(await run((q) => saveWalkOrder(q, site, area, [{ itemId: c, position: 1 }, { itemId: a, position: 2 }, { itemId: b, position: 2 }]))).toBe(true);
+    expect((await run((q) => getCountSheet(q, site, area))).map((i) => i.name)).toEqual(["Walk Cherries", "Walk Apples", "Walk Bananas"]);
+    expect((await run((q) => listWalkOrder(q, site, area))).map((i) => i.itemId)).toEqual([c, a, b]);
+    expect(await withUser(conn, ids.counterA, (q) => saveWalkOrder(q, site, area, [{ itemId: a, position: 1 }]))).toBe(false);
   });
 });
 
