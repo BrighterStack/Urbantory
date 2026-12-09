@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { createBunosClient } from "./bunos";
+import { localTestUserId } from "./rules";
 
 /** emailConfirmed: BUN OS has proof this email belongs to this person (they clicked a link, or signed in with Google). */
 export type CurrentUser = { id: string; email: string | null; emailConfirmed: boolean };
@@ -10,6 +12,11 @@ export type CurrentUser = { id: string; email: string | null; emailConfirmed: bo
  * Someone disabled in BUN OS stops being recognized here as soon as their short-lived token runs out.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const localId = localTestUserId();
+  if (localId) {
+    await cookies(); // keep pages per-request, as with a real sign-in
+    return { id: localId, email: "local-test@example.test", emailConfirmed: false };
+  }
   const supabase = await createBunosClient();
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();

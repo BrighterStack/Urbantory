@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE_OPTIONS, readBunosAuthConfig } from "@/lib/auth/rules";
+import { SESSION_COOKIE_OPTIONS, localTestUserId, readBunosAuthConfig } from "@/lib/auth/rules";
 
 // Runs before every page and API request. Two jobs:
 //   1. Keep the session fresh (pages cannot set cookies themselves).
@@ -13,10 +13,10 @@ const PUBLIC_PATHS = new Set(["/login", "/api/auth/login"]);
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   let response = NextResponse.next({ request });
-  let signedIn = false;
+  let signedIn = localTestUserId() !== null;
 
   const config = readBunosAuthConfig();
-  if (config) {
+  if (config && !signedIn) {
     const supabase = createServerClient(config.url, config.key, {
       cookieOptions: SESSION_COOKIE_OPTIONS,
       cookies: {
@@ -36,7 +36,8 @@ export async function proxy(request: NextRequest) {
     signedIn = !error && !!data.user;
   }
 
-  if (signedIn || PUBLIC_PATHS.has(pathname)) return response;
+  // /o/<long random token> is the order page a supplier opens from an order message. It shows that one order only.
+  if (signedIn || PUBLIC_PATHS.has(pathname) || /^\/o\/[0-9a-f-]{36}$/i.test(pathname)) return response;
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });

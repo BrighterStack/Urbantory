@@ -565,6 +565,33 @@ export async function submitCount(
   return { id: count.id, lines: lines.length };
 }
 
+/**
+ * Month-end sign-off: today's counts become the locked month-end count. Every area that holds
+ * items must have been counted today. The database only lets a manager or admin lock, and a
+ * locked count can never be changed (a correction is a new count).
+ */
+export async function closeMonth(q: Queryable, locationId: string): Promise<number> {
+  const missing = await rows<{ name: string }>(
+    q,
+    `select a.name from storage_area a join location l on l.id = a.location_id
+     where a.location_id = $1 and a.active
+       and exists (select 1 from item_storage s join item i on i.id = s.item_id and i.active where s.storage_area_id = a.id)
+       and not exists (select 1 from stock_count c where c.storage_area_id = a.id and c.status in ('submitted', 'locked')
+                         and c.count_date = (now() at time zone l.timezone)::date)
+     order by a.sort_order, a.name`,
+    [locationId],
+  );
+  if (missing.length > 0) throw new UserError(`Count these areas today first: ${missing.map((m) => m.name).join(", ")}.`);
+  const locked = await q.query(
+    `update stock_count c set count_type = 'month_end', status = 'locked'
+     from location l where l.id = c.location_id and c.location_id = $1 and c.status = 'submitted'
+       and c.count_date = (now() at time zone l.timezone)::date returning c.id`,
+    [locationId],
+  );
+  if (locked.rows.length === 0) throw new UserError("Today's counts are already locked.");
+  return locked.rows.length;
+}
+
 // ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
@@ -723,6 +750,10 @@ export async function cancelOrder(q: Queryable, locationId: string, orderId: str
 
 export type OrderRow = {
   id: string;
+  /** The secret part of the link the supplier opens. */
+  trackingToken: string;
+  /** When the supplier's link was first opened, if it has been. */
+  openedAt: string | null;
   supplierId: string;
   supplierName: string;
   status: OrderStatus;
@@ -734,7 +765,8 @@ export type OrderRow = {
   total: number;
 };
 
-const ORDER_ROW = `po.id, po.supplier_id as "supplierId", sp.name as "supplierName", po.status::text as status,
+const ORDER_ROW = `po.id, po.tracking_token as "trackingToken",
+  to_char(po.opened_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "openedAt", po.supplier_id as "supplierId", sp.name as "supplierName", po.status::text as status,
   to_char(po.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt",
   to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate",
   (po.status in ('approved', 'sent') and po.expected_delivery_date < (now() at time zone l.timezone)::date) as "isLate",
@@ -806,6 +838,47 @@ export async function getOrder(q: Queryable, locationId: string, orderId: string
     [orderId],
   );
   return { ...head, lines };
+}
+
+export type SupplierOrderView = {
+  siteName: string;
+  supplierName: string;
+  status: OrderStatus;
+  expectedDate: string | null;
+  notes: string | null;
+  lines: { description: string; code: string | null; packDescription: string | null; qty: number }[];
+};
+
+/**
+ * What a supplier sees when they open the link in an order message: the order, with no prices and
+ * nothing else about the site. The long random token in the link is the only key, so this runs
+ * with the server's own access (asServer) and must never return more than this.
+ * The first open of a sent order is recorded, so the buyer can see the supplier has looked at it.
+ */
+export async function openSupplierOrder(q: Queryable, token: string): Promise<SupplierOrderView | null> {
+  if (!isUuid(token)) return null;
+  const head = (
+    await rows<Omit<SupplierOrderView, "lines"> & { id: string }>(
+      q,
+      `select po.id, l.name as "siteName", sp.name as "supplierName", po.status::text as status,
+              to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate", po.notes
+       from purchase_order po join supplier sp on sp.id = po.supplier_id join location l on l.id = po.location_id
+       where po.tracking_token = $1 and po.status in ('approved', 'sent', 'received', 'cancelled')`,
+      [token],
+    )
+  )[0];
+  if (!head) return null;
+  await q.query(`update purchase_order set opened_at = now() where id = $1 and status = 'sent' and opened_at is null`, [head.id]);
+  const lines = await rows<SupplierOrderView["lines"][number]>(
+    q,
+    `select si.description, si.supplier_code as code, si.pack_description as "packDescription", pl.qty_ordered::float8 as qty
+     from purchase_order_line pl join supplier_item si on si.id = pl.supplier_item_id
+     where pl.purchase_order_id = $1 order by si.description`,
+    [head.id],
+  );
+  const { id: _id, ...view } = head;
+  void _id;
+  return { ...view, lines };
 }
 
 // ---------------------------------------------------------------------------

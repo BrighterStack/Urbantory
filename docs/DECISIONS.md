@@ -86,3 +86,12 @@ Not built yet:
 - **Offline counting:** what is typed is kept on the phone, and a submitted count waits there until the server confirms it (same id, so it is stored once). The sheet must be opened while there is signal; it keeps working after signal is lost.
 - **Plate cost** uses the most recently paid price per item and follows sub-recipes. Unchecked or unpriced items make a recipe "incomplete" rather than silently cheap.
 - **Food cost %** is purchases-based for now: posted food and beverage invoice lines over net sales (packaging and supplies excluded). Sales are typed in by a manager until the Toast import exists. True usage-based cost needs Toast item sales linked to recipes.
+
+## 2026-12-09 — Click-through, supplier link, count check, month-end
+
+- **Local try-out (`npm run dev:local`)** runs the app against a throwaway in-memory database, signed in as a test admin, so screens can be clicked through without touching the live site. The skip-sign-in switch needs BOTH a non-production build AND a database on the same machine, so it cannot be on in the live app (tested in `lib/auth/rules.test.ts`).
+- The full loop was clicked through this way (area, supplier, item, count, order, receive short, invoice, credit, recipe, food cost %). It found one real bug: pages and API routes each opened their own database pool. There is now one shared pool.
+- **Supplier order link:** the order message carries a link (`/o/<long random token>`) that opens that one order with no prices and no sign-in. The first open after the order is sent is recorded. A mail scanner that pre-opens links can also trigger it, so read it as "link opened", not proof a person read it. Sending still goes through the buyer's own email or messages app.
+- **Count check:** expected = last count + received since. Usage does not exist until recipes are tied to sales, so only a count ABOVE expected (over 10% and at least one unit) raises an alert. Checked only for items kept in one area and not sold by weight. It flags and continues; a forced recount on the phone is not built.
+- **Month-end:** a manager signs off on the Count screen once every area has been counted that day; those counts become the locked month-end count.
+- Food cost % now leaves out amounts credited back. "Invoice needs fixing" alerts close by themselves once the invoice is fixed.

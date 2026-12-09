@@ -192,8 +192,8 @@ export async function getFoodCost(q: Queryable, locationId: string, days = 14): 
     `with d as (select generate_series(current_date - ($2::int - 1), current_date, interval '1 day')::date as day),
      spend as (
        select coalesce(i.invoice_date, i.posted_at::date) as day,
-              sum(il.line_total) filter (where it.cost_group in ('food', 'beverage')) as food,
-              sum(il.line_total) filter (where it.cost_group not in ('food', 'beverage')) as other
+              sum(il.line_total - coalesce(il.credit_amount, 0)) filter (where it.cost_group in ('food', 'beverage')) as food,
+              sum(il.line_total - coalesce(il.credit_amount, 0)) filter (where it.cost_group not in ('food', 'beverage')) as other
        from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
        join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
        where i.location_id = $1 and i.status = 'posted' group by 1)

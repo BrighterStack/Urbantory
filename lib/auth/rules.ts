@@ -120,3 +120,21 @@ export function checkRateLimit(key: string, limit: number, windowMs: number, now
 export function resetRateLimits(): void {
   attempts.clear();
 }
+
+/**
+ * Local try-out only: lets a developer open the screens on their own machine without a BUN OS
+ * sign-in, against a throwaway database. It can never be on in the live app, because BOTH must hold:
+ *   1. the app is not a production build (the live app always is), and
+ *   2. the database is on this same machine (the live database never is).
+ */
+export function localTestUserId(env: Record<string, string | undefined> = process.env): string | null {
+  if (env.NODE_ENV === "production") return null;
+  const id = env.LOCAL_TEST_USER_ID;
+  if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  try {
+    const host = new URL(env.DATABASE_URL ?? "").hostname;
+    return host === "127.0.0.1" || host === "localhost" ? id : null;
+  } catch {
+    return null;
+  }
+}

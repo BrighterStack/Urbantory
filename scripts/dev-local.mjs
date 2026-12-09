@@ -1,0 +1,53 @@
+// Local try-out: runs the app on this machine against a throwaway in-memory database,
+// signed in as a test admin. Nothing here touches the live site or the live database.
+//   npm run dev:local   ->  http://localhost:3100
+// Data is synthetic and is gone when you stop it.
+import { spawn } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+
+const DB_PORT = 54329;
+const APP_PORT = 3100;
+// The id the first-site migration makes an admin of the first site.
+const TEST_USER = "119f75ed-bef6-4e84-9a70-a0bfc621081d";
+
+const root = process.cwd();
+const db = new PGlite();
+await db.exec(readFileSync(path.join(root, "db", "postgres-compat.sql"), "utf8"));
+const dir = path.join(root, "supabase", "migrations");
+for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+  await db.exec(readFileSync(path.join(dir, file), "utf8"));
+}
+// Give the test admin every role, so every screen can be tried.
+await db.exec(`
+  insert into user_role (location_id, user_id, role)
+  select l.id, '${TEST_USER}', r::public.app_role
+  from location l, unnest(array['counter','receiver','buyer','manager']) r
+  on conflict do nothing;
+`);
+
+const server = new PGLiteSocketServer({ db, port: DB_PORT, host: "127.0.0.1" });
+await server.start();
+console.log(`Throwaway database ready. Starting the app on http://localhost:${APP_PORT} ...`);
+
+const next = spawn(process.execPath, [path.join(root, "node_modules", "next", "dist", "bin", "next"), "dev", "-p", String(APP_PORT)], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    NODE_ENV: "development",
+    DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/postgres`,
+    DATABASE_POOL_MAX: "1", // the in-memory database handles one conversation at a time
+    LOCAL_TEST_USER_ID: TEST_USER,
+    ANTHROPIC_API_KEY: "",
+  },
+});
+const stop = async () => {
+  next.kill();
+  await server.stop().catch(() => {});
+  process.exit(0);
+};
+next.on("exit", stop);
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

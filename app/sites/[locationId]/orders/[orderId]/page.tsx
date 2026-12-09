@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteShell, buttonClass, cardClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
@@ -7,7 +8,7 @@ import { loadSite } from "@/lib/site";
 import { approveOrderAction, cancelOrderAction, markSentAction } from "../actions";
 
 /** The order written out as plain text, for the email or text message to the supplier. */
-function orderText(siteName: string, o: OrderDetail): string {
+function orderText(siteName: string, o: OrderDetail, link: string | null): string {
   const lines = o.lines.map(
     (l) => `${qty(l.qty)} x ${l.description}${l.code ? ` (${l.code})` : ""}${l.packDescription ? ` - ${l.packDescription}` : ""}`,
   );
@@ -18,6 +19,8 @@ function orderText(siteName: string, o: OrderDetail): string {
     ...lines,
     o.notes ? `\nNote: ${o.notes}` : null,
     "",
+    link ? `See and confirm this order: ${link}` : null,
+    link ? "" : null,
     "Please confirm. Thank you.",
   ]
     .filter((line) => line !== null)
@@ -30,7 +33,12 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
   if (!o) notFound();
   const base = `/sites/${site.locationId}`;
   const canOrder = can(site, "buyer", "manager", "admin");
-  const body = orderText(site.name, o);
+  // The supplier's link is built from the address this page was opened on.
+  const h = await headers();
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim();
+  const proto = (h.get("x-forwarded-proto") ?? "https").split(",")[0].trim();
+  const link = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${proto === "http" ? "http" : "https"}://${host}/o/${o.trackingToken}` : null;
+  const body = orderText(site.name, o, link);
   const subject = `Order from ${site.name}`;
   const belowMinimum = o.supplierMinimum != null && o.total < o.supplierMinimum;
   const hidden = (
@@ -50,6 +58,10 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
           {o.expectedDate ? ` · due ${o.expectedDate}` : ""}
         </span>
       </p>
+
+      {o.status === "sent" ? (
+        <p className="text-sm">{o.openedAt ? `The supplier opened the order link on ${o.openedAt}.` : "The supplier has not opened the order link yet."}</p>
+      ) : null}
 
       {belowMinimum && o.status !== "received" && o.status !== "cancelled" ? (
         <p role="alert" className="rounded-lg bg-amber-500/15 p-3 text-sm">

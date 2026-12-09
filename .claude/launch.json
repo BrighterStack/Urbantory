@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "local-tryout", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-local.mjs"], "port": 3100 }
+  ]
+}

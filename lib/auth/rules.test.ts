@@ -123,3 +123,24 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("a", 1, 1000, t0 + 1001).ok).toBe(true);
   });
 });
+
+import { localTestUserId } from "./rules";
+
+describe("local try-out sign-in", () => {
+  const id = "00000000-0000-0000-0000-00000000a001";
+  const local = "postgres://postgres:postgres@127.0.0.1:54329/postgres";
+  it("works only outside production AND with a database on this machine", () => {
+    expect(localTestUserId({ NODE_ENV: "development", LOCAL_TEST_USER_ID: id, DATABASE_URL: local })).toBe(id);
+  });
+  it("is always off in a production build, whatever is set", () => {
+    expect(localTestUserId({ NODE_ENV: "production", LOCAL_TEST_USER_ID: id, DATABASE_URL: local })).toBeNull();
+  });
+  it("is off when the database is not on this machine", () => {
+    expect(localTestUserId({ NODE_ENV: "development", LOCAL_TEST_USER_ID: id, DATABASE_URL: "postgres://u:p@postgres.railway.internal:5432/railway" })).toBeNull();
+    expect(localTestUserId({ NODE_ENV: "development", LOCAL_TEST_USER_ID: id })).toBeNull();
+  });
+  it("is off without a valid id", () => {
+    expect(localTestUserId({ NODE_ENV: "development", DATABASE_URL: local })).toBeNull();
+    expect(localTestUserId({ NODE_ENV: "development", LOCAL_TEST_USER_ID: "admin", DATABASE_URL: local })).toBeNull();
+  });
+});

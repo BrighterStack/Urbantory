@@ -706,9 +706,10 @@ export type AlertRow = { id: string; type: string; payload: Record<string, unkno
 export function listAlerts(q: Queryable, locationId: string): Promise<AlertRow[]> {
   return rows<AlertRow>(
     q,
-    `select id, type::text as type, payload, to_char(created_at, 'Mon DD HH24:MI') as "createdAt", (resolved_at is not null) as resolved
-     from alert where location_id = $1 and (resolved_at is null or resolved_at > now() - interval '7 days')
-     order by (resolved_at is not null), created_at desc limit 100`,
+    `select a.id, a.type::text as type, a.payload,
+            to_char(a.created_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "createdAt", (a.resolved_at is not null) as resolved
+     from alert a join location l on l.id = a.location_id where a.location_id = $1 and (a.resolved_at is null or a.resolved_at > now() - interval '7 days')
+     order by (a.resolved_at is not null), a.created_at desc limit 100`,
     [locationId],
   );
 }

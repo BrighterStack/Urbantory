@@ -174,15 +174,17 @@ export async function asServer<T>(fn: (q: Queryable) => Promise<T>): Promise<T> 
   }
 }
 
-let pool: Pool | null = null;
+// One pool for the whole server, however many times this file is loaded (pages and API routes can load it separately).
+const shared = globalThis as unknown as { __inventoryPool?: Pool };
 
 function getPool(): Pool {
-  if (pool) return pool;
+  if (shared.__inventoryPool) return shared.__inventoryPool;
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   const host = new URL(connectionString).hostname;
   const internal = host === "localhost" || host === "127.0.0.1" || host.endsWith(".railway.internal");
-  pool = new Pool({ connectionString, max: 5, ssl: internal ? false : { rejectUnauthorized: false } });
+  const pool = new Pool({ connectionString, max: Number(process.env.DATABASE_POOL_MAX) || 5, ssl: internal ? false : { rejectUnauthorized: false } });
+  shared.__inventoryPool = pool;
   return pool;
 }
 
