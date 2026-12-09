@@ -1,3 +1,4 @@
+import { KeepTyped } from "@/components/keep-typed";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
 import { listSuppliers } from "@/lib/data";
@@ -76,6 +77,7 @@ export default sitePage(async function CreditsPage({ params, searchParams }: Pag
       </ul>
       {canEdit && suppliers.length > 0 ? (
         <form action={addCreditAction} className={`${cardClass} flex flex-col gap-3`}>
+        <KeepTyped id="credit" />
           <h2 className="font-semibold">Add a credit</h2>
           <input type="hidden" name="locationId" value={site.locationId} />
           <Field label="Supplier">

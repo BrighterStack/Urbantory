@@ -4,7 +4,7 @@ import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/l
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
 import { getOrderPlan } from "@/lib/order-plan";
-import { addCredit, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
+import { addCredit, addProductFromLine, createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
 // The stock, receiving and credit bugs found in the December review. Each test is the scenario
@@ -185,6 +185,38 @@ describe("invoices", () => {
     // Both prices are still in the history.
     expect((await conn.query(`select count(*)::int as n from price_history where supplier_item_id = $1 and source = 'invoice'`, [si])).rows[0].n).toBe(2);
     expect(await run((q) => listCredits(q, site))).toBeDefined();
+  });
+});
+
+describe("a new item from an invoice line", () => {
+  it("adds the product (and an unreviewed item) from the line, matches it, and remembers the match", async () => {
+    const mill = (await run((q) => saveSupplier(q, site, { name: "Harbor Mill Flour", orderDays: [], active: true })))!;
+    const today = new Date().toISOString().slice(0, 10);
+    const read = (number: string) => ({
+      is_invoice: true, supplier_name: "Harbor Mill Flour", supplier_address: null, supplier_phone: null, invoice_number: number, invoice_date: today,
+      subtotal: 48, tax: null, total: 48,
+      lines: [{ type: "item" as const, code: "HMF-50", description: "Bread flour 50 lb", pack: "1/50 LB", qty: 2, unit: "CS", unit_price: 24, line_total: 48 }],
+    });
+    const id = await run((q) => createInvoice(q, site, { read: read("HM-1") }));
+    const before = (await run((q) => getInvoice(q, site, id)))!;
+    expect(before.supplierId).toBe(mill);
+    expect(before.lines[0].supplierItemId).toBeNull();
+    const lineId = before.lines[0].id;
+
+    const input = { name: "Bread Flour", costGroup: "food", unit: "lb", unitsPerPack: 50 };
+    await expect(run((q) => addProductFromLine(q, site, id, lineId, { ...input, unitsPerPack: 0 }))).rejects.toThrow(/pack/);
+    await expect(run((q) => addProductFromLine(q, site, id, lineId, { ...input, unit: "handful" }))).rejects.toThrow();
+    await expect(withUser(conn, ids.counterA, (q) => addProductFromLine(q, site, id, lineId, input))).rejects.toThrow();
+    await run((q) => addProductFromLine(q, site, id, lineId, input));
+
+    const after = (await run((q) => getInvoice(q, site, id)))!;
+    expect(after.lines[0]).toMatchObject({ itemName: "Bread Flour", convertedQty: 100 });
+    const made = (await conn.query(`select i.reviewed, si.supplier_code, si.units_per_pack::float8 as upp from supplier_item si join item i on i.id = si.item_id where si.id = $1`, [after.lines[0].supplierItemId])).rows[0];
+    expect(made).toMatchObject({ reviewed: false, supplier_code: "HMF-50", upp: 50 });
+    // The next invoice from this supplier matches without anyone touching it.
+    const nextId = await run((q) => createInvoice(q, site, { read: { ...read("HM-2"), invoice_date: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) } }));
+    const next = (await run((q) => getInvoice(q, site, nextId)))!;
+    expect(next.lines[0].supplierItemId).toBe(after.lines[0].supplierItemId);
   });
 });
 

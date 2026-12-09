@@ -1,3 +1,4 @@
+import { KeepTyped } from "@/components/keep-typed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, sitePage } from "@/components/ui";
@@ -32,6 +33,7 @@ export default sitePage(async function SupplierPage({
       back={{ href: `${base}/suppliers`, label: "Suppliers" }}
     >
       <form action={saveSupplierAction} className={`${cardClass} flex flex-col gap-4`}>
+        <KeepTyped id="supplier" />
         <input type="hidden" name="locationId" value={site.locationId} />
         {s ? <input type="hidden" name="id" value={s.id} /> : null}
         <fieldset disabled={!canEdit} className="flex flex-col gap-4">

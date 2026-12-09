@@ -1,4 +1,4 @@
-import { UserError, isUuid } from "@/lib/data";
+import { COST_GROUPS, UserError, isUuid, saveItem, saveSupplierItem, type CostGroup } from "@/lib/data";
 import type { Queryable } from "@/lib/db";
 import type { InvoiceRead } from "./read";
 import {
@@ -455,6 +455,72 @@ export async function saveInvoiceLine(q: Queryable, locationId: string, invoiceI
       [locationId, supplierItemId, mappingKey(input.code, input.description), invoiceId],
     );
   }
+  return checkInvoice(q, locationId, invoiceId);
+}
+
+export type NewProductInput = {
+  /** An item already in the catalog (for example the same thing bought from another supplier). Empty to add a new item. */
+  itemId?: string | null;
+  name: string;
+  costGroup: string;
+  /** The unit the new item is counted in. */
+  unit: string;
+  /** How many of that unit come in one pack as this supplier sells it. */
+  unitsPerPack: number | null;
+};
+
+/**
+ * An invoice line for something not in the catalog yet: add this supplier's product (and, if it
+ * really is new, the item) from the line, then match the line to it. A person does this on the
+ * review screen; nothing is created automatically. A new item starts unreviewed, so it does not
+ * feed plate costs until someone has checked it on the item screen.
+ */
+export async function addProductFromLine(q: Queryable, locationId: string, invoiceId: string, lineId: string, input: NewProductInput): Promise<InvoiceStatus | null> {
+  await editable(q, locationId, invoiceId);
+  if (!isUuid(lineId)) throw new UserError("That line could not be found.");
+  const line = (
+    await rows<{ code: string | null; description: string | null; pack: string | null; lineType: string; supplierId: string | null }>(
+      q,
+      `select il.raw_code as code, il.raw_description as description, il.pack_read as pack, il.line_type::text as "lineType", i.supplier_id as "supplierId"
+       from invoice_line il join invoice i on i.id = il.invoice_id
+       where il.id = $1 and il.invoice_id = $2 and il.location_id = $3`,
+      [lineId, invoiceId, locationId],
+    )
+  )[0];
+  if (!line) throw new UserError("That line could not be found.");
+  if (!line.supplierId) throw new UserError("Choose the supplier first.");
+  if (line.lineType !== "item") throw new UserError("Only item lines can be added to the catalog.");
+  if (input.unitsPerPack == null || !(input.unitsPerPack > 0)) throw new UserError("Enter how many come in one pack.");
+
+  let itemId = isUuid(input.itemId) ? input.itemId : null;
+  if (itemId) {
+    const found = await rows(q, `select 1 from item where id = $1 and location_id = $2`, [itemId, locationId]);
+    if (!found[0]) throw new UserError("That item could not be found.");
+  } else {
+    const name = input.name.trim();
+    if (!name) throw new UserError("Give the new item a name, or pick the item it is the same as.");
+    if (!(COST_GROUPS as readonly string[]).includes(input.costGroup)) throw new UserError("Choose food, beverage, packaging or supplies.");
+    itemId = await saveItem(q, locationId, { name, costGroup: input.costGroup as CostGroup, units: [{ unit: input.unit.trim(), factor: 1 }], areaIds: [], reviewed: false });
+    if (!itemId) throw new UserError("The item could not be added.");
+  }
+  const supplierItemId = await saveSupplierItem(q, locationId, {
+    itemId,
+    supplierId: line.supplierId,
+    code: line.code,
+    description: line.description?.trim() || input.name.trim() || "Product",
+    packDescription: line.pack,
+    unitsPerPack: input.unitsPerPack,
+    pricedBy: "pack",
+    price: null,
+  });
+  if (!supplierItemId) throw new UserError("The product could not be added.");
+  await q.query(`update invoice_line set supplier_item_id = $3 where id = $1 and invoice_id = $2`, [lineId, invoiceId, supplierItemId]);
+  await q.query(
+    `insert into invoice_line_mapping (location_id, supplier_id, match_key, supplier_item_id, created_by)
+     values ($1, $2, $3, $4, (select auth.uid()))
+     on conflict (location_id, supplier_id, match_key) do update set supplier_item_id = excluded.supplier_item_id`,
+    [locationId, line.supplierId, mappingKey(line.code, line.description), supplierItemId],
+  );
   return checkInvoice(q, locationId, invoiceId);
 }
 

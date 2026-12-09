@@ -1,3 +1,4 @@
+import { KeepTyped } from "@/components/keep-typed";
 import { ListSearch } from "@/components/list-search";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, sitePage, smallInputClass } from "@/components/ui";
@@ -47,6 +48,7 @@ export default sitePage(async function NewOrderPage({
         <Empty>This supplier has no products yet. Open an item and add this supplier under &quot;Where you buy it&quot;.</Empty>
       ) : (
         <form action={createOrderAction} className="flex flex-col gap-3">
+        <KeepTyped id="order" />
           <input type="hidden" name="locationId" value={site.locationId} />
           <input type="hidden" name="supplierId" value={supplier.id} />
           <div className={`${cardClass} flex flex-col gap-1 text-sm`}>

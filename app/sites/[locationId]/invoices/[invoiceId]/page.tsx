@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import { Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { listSuppliers } from "@/lib/data";
+import { COST_GROUPS, listCountUnits, listSuppliers } from "@/lib/data";
 import { can } from "@/lib/db";
 import { INVOICE_STATUS_LABEL, getInvoice, type InvoiceLineView } from "@/lib/invoices/data";
 import { LINE_TYPES } from "@/lib/invoices/rules";
 import { loadSite } from "@/lib/site";
-import { keepDuplicateAction, postInvoiceAction, rejectInvoiceAction, saveHeaderAction, saveLineAction } from "../actions";
+import { keepDuplicateAction, postInvoiceAction, rejectInvoiceAction, saveHeaderAction, saveLineAction, addProductFromLineAction } from "../actions";
 
 const THREE_WAY_LABEL: Record<string, string> = {
   ok: "Matches what was received",
@@ -20,8 +20,9 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
   const { site, data } = await loadSite(locationId, async (q) => ({
     inv: await getInvoice(q, locationId, invoiceId),
     suppliers: (await listSuppliers(q, locationId)).filter((s) => s.active),
+    units: await listCountUnits(q, locationId),
   }));
-  const { inv, suppliers } = data;
+  const { inv, suppliers, units } = data;
   if (!inv) notFound();
   const base = `/sites/${site.locationId}/invoices`;
   const locked = inv.status === "posted" || inv.status === "rejected";
@@ -118,9 +119,9 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Lines</h2>
         {inv.lines.map((l) => (
-          <LineCard key={l.id} line={l} locked={locked} hidden={hidden} products={inv.products} />
+          <LineCard key={l.id} line={l} locked={locked} hidden={hidden} products={inv.products} units={inv.supplierId ? units : []} />
         ))}
-        {!locked ? <LineCard line={null} locked={false} hidden={hidden} products={inv.products} /> : null}
+        {!locked ? <LineCard line={null} locked={false} hidden={hidden} products={inv.products} units={[]} /> : null}
       </section>
 
       {inv.status === "ready" ? (
@@ -156,11 +157,14 @@ function LineCard({
   locked,
   hidden,
   products,
+  units,
 }: {
   line: InvoiceLineView | null;
   locked: boolean;
   hidden: React.ReactNode;
   products: { id: string; label: string }[];
+  /** Count units to offer when adding this line to the catalog. Empty hides that form. */
+  units: string[];
 }) {
   const problem = l?.needsReview;
   // Suggested products go to the top of the list.
@@ -275,6 +279,58 @@ function LineCard({
           ) : null}
         </div>
       </form>
+      {l && l.lineType === "item" && !l.supplierItemId && units.length > 0 ? (
+        <form action={addProductFromLineAction} className="mt-3 flex flex-col gap-2 border-t border-black/10 pt-3 dark:border-white/15">
+          {hidden}
+          <input type="hidden" name="lineId" value={l.id} />
+          <span className="text-sm font-semibold">Not in your catalog? Add it from this line</span>
+          <label className="text-xs font-medium">
+            Is it the same as an item you already have?
+            <select name="itemId" defaultValue="" className={smallInputClass}>
+              <option value="">No, it is a new item</option>
+              {[...new Map(l.suggestions.map((s) => [s.itemId, s])).values()].map((s) => (
+                <option key={s.itemId} value={s.itemId}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium">
+            Name for a new item
+            <input name="name" maxLength={120} defaultValue={l.description ?? ""} className={smallInputClass} />
+          </label>
+          <div className="flex gap-2">
+            <label className="flex-1 text-xs font-medium">
+              Group
+              <select name="costGroup" defaultValue="food" className={`${smallInputClass} capitalize`}>
+                {COST_GROUPS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex-1 text-xs font-medium">
+              Counted in
+              <select name="unit" defaultValue={units[0]} className={smallInputClass}>
+                {units.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="w-24 text-xs font-medium">
+              How many in a pack
+              <input name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required className={smallInputClass} />
+            </label>
+          </div>
+          <span className="text-xs opacity-70">A new item is marked as needing review and does not feed plate costs until it is checked on its item page.</span>
+          <button type="submit" className={secondaryButtonClass}>
+            Add to catalog and match this line
+          </button>
+        </form>
+      ) : null}
     </details>
   );
 }

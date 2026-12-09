@@ -1,3 +1,4 @@
+import { KeepTyped } from "@/components/keep-typed";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
 import { COST_GROUPS, comparePrices, getItem, listAreas, listCountUnits, listSuppliers, type SupplierItem } from "@/lib/data";
@@ -26,6 +27,7 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
   return (
     <SiteShell site={site} title={item?.name ?? "New item"} query={await searchParams} back={{ href: `${base}/items`, label: "Items" }}>
       <form action={saveItemAction} className={`${cardClass} flex flex-col gap-4`}>
+        <KeepTyped id="item" />
         <input type="hidden" name="locationId" value={site.locationId} />
         {item ? <input type="hidden" name="id" value={item.id} /> : null}
         <fieldset disabled={!canEdit} className="flex flex-col gap-4">

@@ -1,3 +1,4 @@
+import { KeepTyped } from "@/components/keep-typed";
 import { ListSearch } from "@/components/list-search";
 import { Field, buttonClass, cardClass, inputClass, qty, smallInputClass } from "@/components/ui";
 import { PhotoInput } from "@/components/photo-input";
@@ -31,6 +32,7 @@ export function ReceiveForm({
 }) {
   return (
     <form action={submitReceiptAction} className="flex flex-col gap-3">
+        <KeepTyped id="receive" />
       <input type="hidden" name="locationId" value={locationId} />
       <input type="hidden" name="supplierId" value={supplierId} />
       <input type="hidden" name="clientId" value={clientId} />

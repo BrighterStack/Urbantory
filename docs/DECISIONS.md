@@ -213,3 +213,8 @@ Not built yet:
 - **Daily use comes from counts first.** For each item: first count in the last four weeks + deliveries since − latest count, divided by the days between. It needs at least a week between those counts. Where there are not enough counts, it falls back to the average bought per day. The order screen says which one was used. It is an average across the period; day-of-week patterns are not used yet.
 - **Paid reads are capped** at 150 photos/PDFs per location in any 24 hours (set `AI_READS_PER_DAY` in Railway to change it). Past the cap the file is still kept and the invoice is typed in.
 - **Search** on the items list, the order sheet and the receiving sheet once a list has 8 or more rows. It only hides rows; anything typed in a hidden row is still saved.
+
+## 2026-12-09 — New items from invoice lines, and forms that keep what was typed
+
+- **New item from an invoice line.** An unmatched line on the invoice review screen has an "Add it from this line" form. It first offers the closest items already in the catalog (including the same thing from another supplier); only if the person says it is new does it create an item. The supplier's code, description and pack come from the line. A new item is unreviewed and does not feed plate costs until checked. The match is remembered for the next invoice. Nothing is created without a person pressing the button.
+- **Forms keep what was typed** when the page comes back with an error (receiving, new order, item, supplier, add credit). It is held in the browser tab only. Photos cannot be kept and must be chosen again.

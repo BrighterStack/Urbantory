@@ -11,6 +11,7 @@ import {
   saveInvoiceLine,
   setCreditStatus,
   addCredit,
+  addProductFromLine,
 } from "@/lib/invoices/data";
 import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
 
@@ -107,4 +108,18 @@ export async function addCreditAction(form: FormData) {
     }),
   );
   redirect(withNotice(path, "ok", "Credit added."));
+}
+
+export async function addProductFromLineAction(form: FormData) {
+  const { locationId, invoiceId, path } = where(form);
+  const status = await act(locationId, path, (q) =>
+    addProductFromLine(q, locationId, invoiceId, text(form, "lineId"), {
+      itemId: text(form, "itemId") || null,
+      name: text(form, "name"),
+      costGroup: text(form, "costGroup"),
+      unit: text(form, "unit"),
+      unitsPerPack: num(form, "unitsPerPack"),
+    }),
+  );
+  redirect(withNotice(path, "ok", `Added to the catalog. ${STATUS_MESSAGE[status ?? ""] ?? ""}`.trim()));
 }
