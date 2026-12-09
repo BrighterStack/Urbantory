@@ -33,3 +33,23 @@ Short log of design choices. Newest at the bottom. Product decisions that were a
 - **`db/postgres-compat.sql` fills the gap.** The migrations expect a few things Supabase provides (the `authenticated` role, `auth.uid()`). On Railway this small file creates stand-ins. It must not be run on Supabase.
 - **The Railway database stays private.** No public address was switched on. `npm run db:migrate` runs the SQL inside the database container through `railway ssh`, and records which files have run in `migrate_meta.applied`.
 - **What the move to Supabase involves:** apply the same migrations with Supabase tooling, copy the data across, and retire `db/postgres-compat.sql` and `scripts/db-migrate.mjs`. Sign-in, file storage and per-user security in the app should be built on Supabase, not on Railway, so they are not built twice.
+
+## 2026-12-09 — Sign-in with BUN OS accounts
+
+How BUN OS works (read from its code): accounts live in BUN OS’s own Supabase project; people sign in with email and password or Google; anyone without a BUN OS profile and role is signed straight out of BUN OS.
+
+- **Same accounts, our own sign-in page.** This app checks email and password against BUN OS’s Supabase. A person’s id here is their BUN OS id.
+- **Only BUN OS’s public key is ever used here.** The code refuses to run sign-in if it is given a secret or service_role key.
+- **Everything happens on the server.** The browser never talks to BUN OS and never sees the session token (cookies are hidden from page scripts, HTTPS only, not sent from other sites).
+- **Checked on every request**, in three places: the gate in `proxy.ts`, the page or API route itself, and the database security rules (all queries for a person run through `withUser` in `lib/db.ts`).
+- **Access here is decided by this app’s roles.** No role means no data, whatever the person can do in BUN OS.
+- **Sign-in page protections:** 10 tries per 15 minutes per network address, one fixed error message, requests from other websites refused, redirects only to pages inside this app. Sign-in events are written to the server log; passwords never are.
+- **People who only need this app** get a login in BUN OS’s Supabase with no BUN OS profile or role (so BUN OS shuts them out), using email and password. An “empty BUN OS role” was considered and rejected as too risky.
+
+Not built yet:
+
+- Google sign-in and a “forgot password” page for this app. Both need this app’s address added to the allowed list in BUN OS’s Supabase settings.
+- A screen for admins to give people roles (and to grant a role by email before the person first signs in).
+- Sign-in events in a database table instead of the server log.
+- A check with BUN OS that a person is still active there. Today someone disabled in BUN OS loses access here when their token runs out (up to about an hour); someone whose BUN OS roles are removed keeps their roles here until an admin removes them.
+- The rate limit is per server; if the app ever runs on several servers it needs a shared store.

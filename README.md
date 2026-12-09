@@ -7,6 +7,8 @@ Inventory, purchasing, invoices and food cost for Urban Group restaurants. Worki
 | Folder | What's in it |
 |---|---|
 | `app/` | The web app (Next.js) |
+| `lib/auth/`, `proxy.ts` | Sign-in with BUN OS accounts and the sign-in gate on every page |
+| `lib/db.ts` | Database access that always runs with the security rules on |
 | `lib/catalog/` | Supplier-code matching and pack-size checks used by the import |
 | `supabase/migrations/` | The database: tables, change log, security rules |
 | `db/`, `scripts/` | What the Railway database needs on top of the migrations, and the command that applies them |
@@ -27,7 +29,11 @@ npm run build
 
 ## Setup
 
-Copy `.env.example` to `.env.local` and fill it in. Nothing needs these values yet.
+Copy `.env.example` to `.env.local` and fill it in. Sign-in needs `BUNOS_SUPABASE_URL` and `BUNOS_SUPABASE_PUBLISHABLE_KEY`; without them the sign-in page says it is not set up.
+
+## Sign-in
+
+People sign in with their BUN OS email and password. The check is made against BUN OS’s Supabase from the server; this app holds only BUN OS’s public key and never a password. What someone can do here is decided by this app’s own roles, per site. A BUN OS account with no role here sees nothing. Details and open items are in `docs/DECISIONS.md`.
 
 ## Database
 
@@ -37,10 +43,10 @@ The plan is to move to Supabase once sign-in is being built. The migration files
 
 ## Status: phase 1 (setup)
 
-Done: app scaffold, database schema, security rules, change log, supplier-code and pack-size checks, database live on Railway (empty).
+Done: app scaffold, database schema, security rules, change log, supplier-code and pack-size checks, database live on Railway (empty), sign-in with BUN OS email and password (needs the two BUN OS values set on Railway).
 
 Waiting on:
 
-- BUN OS repo access and how its accounts work (for sign-in)
+- BUN OS Supabase address and publishable key set on Railway; first admin’s email
 - List of Urban Group sites and legal entities
 - A MarketMan export (to build the catalog import against its real columns)
