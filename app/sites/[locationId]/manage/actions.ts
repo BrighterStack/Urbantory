@@ -24,6 +24,7 @@ function siteId(formData: FormData): string {
 function friendly(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
   if (message.includes("at least one admin")) return "A site must keep at least one admin.";
+  if (message.includes("demo location")) return "People cannot be added or removed in a demo location.";
   if (message.includes("row-level security")) return "Only an admin of this site can do that.";
   console.error("Admin action failed", message);
   return "That didn't work. Please try again.";

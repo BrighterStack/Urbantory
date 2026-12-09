@@ -120,7 +120,7 @@ export async function getSite(q: Queryable, locationId: string): Promise<SiteInf
                       where x.active and x.is_demo = l.is_demo and exists (select 1 from user_role r where r.location_id = x.id and r.user_id = (select auth.uid()))), '[]'::json) as sites,
             (select count(*)::int from alert a where a.location_id = l.id and a.resolved_at is null) as "openAlerts"
      from location l join entity e on e.id = l.entity_id
-     where l.id = $1`,
+     where l.id = $1 and l.active`,
     [locationId],
   );
   return (res.rows[0] as SiteInfo | undefined) ?? null;
@@ -131,7 +131,9 @@ export type SiteRole = { id: string; email: string | null; userId: string | null
 export async function listSiteRoles(q: Queryable, locationId: string): Promise<SiteRole[]> {
   const res = await q.query(
     `select id, email, user_id as "userId", role::text as role, (user_id is null) as pending
-     from user_role where location_id = $1
+     from user_role ur where ur.location_id = $1
+       -- A demo location is shared by people from every location: each person sees only their own roles there.
+       and (ur.user_id = (select auth.uid()) or not exists (select 1 from location l where l.id = ur.location_id and l.is_demo))
      order by coalesce(email, user_id::text), role`,
     [locationId],
   );

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
-import { withUser, type Queryable } from "@/lib/db";
+import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
+import { openDemo } from "@/lib/demo";
 import { createInvoice, getInvoice, listCredits, postInvoice } from "@/lib/invoices/data";
 import { createPgTestDb, ids } from "./helpers";
 
@@ -183,4 +184,21 @@ describe("invoices", () => {
     expect((await conn.query(`select count(*)::int as n from price_history where supplier_item_id = $1 and source = 'invoice'`, [si])).rows[0].n).toBe(2);
     expect(await run((q) => listCredits(q, site))).toBeDefined();
   });
+});
+
+describe("demo lock-down", () => {
+  it("nobody can add people to a demo location, see who else is in it, or flip a real location to demo", async () => {
+    await openDemo(conn, ids.buyerA);
+    const demo = await openDemo(conn, me);
+    const id = demo[0].id;
+    expect((await run((q) => getSite(q, id)))!.isAdmin).toBe(true);
+    await expect(run((q) => grantRole(q, id, "outsider@example.com", "admin"))).rejects.toThrow(/demo location/);
+    const people = await run((q) => listSiteRoles(q, id));
+    expect(people.length).toBeGreaterThan(0);
+    expect(people.every((p) => p.userId === me)).toBe(true);
+    await expect(run((q) => q.query(`update location set is_demo = true where id = $1`, [site]))).rejects.toThrow(/cannot be changed/);
+    // A switched-off location is no longer reachable.
+    await conn.query(`update location set active = false where id = $1`, [id]);
+    expect(await run((q) => getSite(q, id))).toBeNull();
+  }, 120_000);
 });

@@ -37,6 +37,7 @@ export async function importCatalogAction(_prev: ImportState, form: FormData): P
       const bytes = Buffer.from(await file.arrayBuffer());
       const type = readableType(file.type, bytes);
       if (!type) return { error: "Upload a spreadsheet saved as CSV, a PDF, or a JPG or PNG photo." };
+      if (site.isDemo) return { error: "Reading photos and PDFs is switched off in demo mode. Paste the rows instead." };
       if (!catalogReaderConfigured()) return { error: "Reading photos and PDFs is not switched on yet. Save the list as CSV, or paste the rows." };
       const read = await readCatalog(bytes, type);
       if (!read) return { error: "That could not be read. Try a clearer photo, or paste the rows." };

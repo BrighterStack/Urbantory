@@ -39,7 +39,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ loc
     const type = readableType(file.type, bytes);
     if (!type) return back(withNotice(list, "error", "Upload a PDF, or a JPG or PNG photo."));
     stored = { name: file.name, contentType: type, bytes };
-    read = await readInvoice(bytes, type);
+    // Demo locations do not use the paid reader: the file is kept and the invoice is typed in.
+    read = site.isDemo ? null : await readInvoice(bytes, type);
     if (read && !read.is_invoice) return back(withNotice(list, "error", "That does not look like an invoice."));
   }
 

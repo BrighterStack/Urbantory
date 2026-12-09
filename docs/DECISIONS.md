@@ -190,3 +190,11 @@ Not built yet:
 - **Never counted, nothing suggested.** Without a count there is no stock figure, so the order screen says so instead of showing "0 days left" and a full order.
 - **One supplier per item.** An item sold by several suppliers is suggested only on its usual supplier's sheet: the one it was last ordered or invoiced from, or the cheapest if it has never been bought. The other sheets say who it is usually bought from; a buyer can still type an amount there. There is no "preferred supplier" setting yet.
 - **"Below par" counts what is on order** and leaves out items never counted, on the location home, the corp view and the item list.
+
+## 2026-12-09 — Demo mode locked down
+
+- Everyone in a demo location is an admin, so the database now refuses adding, changing or removing people there. Only the server's own demo set-up grants demo roles.
+- In a demo location each person sees only their own roles, not the emails of staff from other locations.
+- Demo locations never use the paid photo/PDF reader.
+- A signed-in admin cannot flip a location between real and demo or move it to another company; the database refuses it.
+- A location that has been switched off can no longer be opened.

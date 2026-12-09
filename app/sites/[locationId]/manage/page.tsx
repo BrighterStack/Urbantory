@@ -85,6 +85,9 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
               ))}
             </ul>
 
+            {site.isDemo ? (
+              <p className="text-sm opacity-70">This is a demo location. Everyone who opens demo mode gets every role here, and people cannot be added or removed.</p>
+            ) : (
             <form action={grantRoleAction} className={`${cardClass} flex flex-col gap-3`}>
               <h3 className="font-medium">Give someone a role</h3>
               <input type="hidden" name="locationId" value={site.locationId} />
@@ -109,6 +112,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                 Give role
               </button>
             </form>
+            )}
           </section>
 
           <section className="flex flex-col gap-3">
