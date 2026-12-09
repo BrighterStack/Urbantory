@@ -74,7 +74,7 @@ export default sitePage(async function NewOrderPage({
           </p>
           <ul className="flex flex-col gap-2">
             {lines.map((l) => {
-              const below = l.par != null && l.onHand < l.par;
+              const below = l.counted && l.par != null && l.onHand + l.onOrder < l.par;
               return (
                 <li key={l.supplierItemId} className={`${cardClass} flex items-center justify-between gap-3`}>
                   <span className="flex min-w-0 flex-col">
@@ -89,14 +89,18 @@ export default sitePage(async function NewOrderPage({
                       ) : null}
                     </span>
                     <span className={`text-sm ${below ? "font-semibold text-red-600 dark:text-red-400" : "opacity-70"}`}>
-                      {l.counted || l.onHand > 0 ? `${qty(l.onHand)} ${l.baseUnit ?? ""} on hand` : "not counted yet"}
+                      {l.counted ? `${qty(l.onHand)} ${l.baseUnit ?? ""} on hand` : "Not counted yet, so no amount is suggested"}
                       {l.par != null ? ` · par ${qty(l.par)}` : " · no par"}
                       {l.onOrder > 0 ? ` · ${qty(l.onOrder)} on order` : ""}
                     </span>
-                    {l.usagePerDay != null ? (
+                    {l.usualSupplier ? (
+                      <span className="text-xs font-medium opacity-80">Usually bought from {l.usualSupplier}, so nothing is suggested here</span>
+                    ) : null}
+                    {l.usagePerDay != null && !l.uncounted ? (
                       <span className={`text-sm ${l.runsShort ? "font-semibold text-red-600 dark:text-red-400" : "opacity-70"}`}>
                         Uses about {perDay(l.usagePerDay)} {l.baseUnit ?? ""} a day · {l.daysLeft} day{l.daysLeft === 1 ? "" : "s"} left
                         {l.runsShort ? " · runs out before this arrives" : ""}
+                        {l.toPar && !l.usualSupplier ? " · slow mover, filled to par" : ""}
                       </span>
                     ) : null}
                     {l.lastOrder ? (

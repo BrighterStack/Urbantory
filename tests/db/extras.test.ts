@@ -400,6 +400,9 @@ describe("order plan", () => {
     const dry = (await as(ids.managerA, (q) => listSuppliers(q, bun.id))).find((s) => s.name === "Cedar Dry Goods")!;
     const other = (await as(ids.managerA, (q) => getOrderPlan(q, bun.id, dry.id)))!.lines.find((l) => l.itemName === "Tomatoes")!;
     expect(other.cheaper).toMatchObject({ supplierName: "Maple Street Produce" });
+    // Tomatoes are usually bought from the produce supplier, so the other sheet suggests none.
+    expect(tomatoes.usualSupplier).toBeNull();
+    expect(other).toMatchObject({ usualSupplier: "Maple Street Produce", suggested: 0 });
     // Someone from another location gets nothing.
     expect(await as(ids.buyerB, (q) => getOrderPlan(q, bun.id, produce.id))).toBeNull();
   }, 240_000);

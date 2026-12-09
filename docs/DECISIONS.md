@@ -183,3 +183,10 @@ Not built yet:
 - **Receiving against an order needs an amount on every line** (0 if none came). A blank is no longer taken as "all arrived". Receiving less than ordered raises the shortage alert even when nobody picks "Short".
 - **Refused credits:** a product priced per lb is credited at packs x lb per pack x price; a refused line on a delivery with no order keeps the amount refused.
 - **Invoices:** the same product billed on two lines is matched once against the delivery (the second line becomes a credit to review). A delivery picked by hand must be that supplier's and not already on another invoice. An older invoice posted late stays in the price history but does not replace the current price.
+
+## 2026-12-09 — Order suggestions tightened after the review
+
+- **Par is the floor.** Where an item has a daily use, the amount is whichever is larger: the daily-use sum or filling back to par. A slow mover bought once a month is no longer ordered down to nothing.
+- **Never counted, nothing suggested.** Without a count there is no stock figure, so the order screen says so instead of showing "0 days left" and a full order.
+- **One supplier per item.** An item sold by several suppliers is suggested only on its usual supplier's sheet: the one it was last ordered or invoiced from, or the cheapest if it has never been bought. The other sheets say who it is usually bought from; a buyer can still type an amount there. There is no "preferred supplier" setting yet.
+- **"Below par" counts what is on order** and leaves out items never counted, on the location home, the corp view and the item list.

@@ -13,7 +13,7 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
   const group = typeof query.group === "string" ? query.group : "";
   const belowOnly = query.below === "1";
   const items = all.filter(
-    (i) => (!group || i.costGroup === group) && (!belowOnly || (i.active && i.par != null && i.onHand < i.par)),
+    (i) => (!group || i.costGroup === group) && (!belowOnly || (i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par)),
   );
   const filterLink = (label: string, href: string, on: boolean) => (
     <Link key={label} href={href} className={`${secondaryButtonClass} capitalize ${on ? "!border-brand !bg-brand !text-brand-ink" : ""}`}>
@@ -44,7 +44,7 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
 
       <ul className="flex flex-col gap-2">
         {items.map((i) => {
-          const below = i.active && i.par != null && i.onHand < i.par;
+          const below = i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par;
           return (
             <li key={i.id}>
               <Link

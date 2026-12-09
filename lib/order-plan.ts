@@ -21,6 +21,12 @@ export type PlanLine = OrderSheetLine &
     lastOrder: { qty: number; date: string } | null;
     /** Another supplier selling the same item for less per count unit. */
     cheaper: { supplierName: string; perUnit: number; ownPerUnit: number } | null;
+    /**
+     * Set when this item is usually bought from a different supplier (the one it was last ordered
+     * or invoiced from; never bought anywhere: the cheapest). Nothing is suggested here then, so the
+     * same shortfall is not ordered from every supplier that sells it.
+     */
+    usualSupplier: string | null;
   };
 
 export type OrderPlan = { supplier: Supplier; schedule: Schedule; lines: PlanLine[] };
@@ -32,6 +38,7 @@ type Extra = {
   prevPrice: number | null;
   lastOrder: { qty: number; date: string } | null;
   other: { supplierName: string; perUnit: number } | null;
+  usual: { id: string; supplierName: string } | null;
 };
 
 export async function getOrderPlan(q: Queryable, locationId: string, supplierId: string): Promise<OrderPlan | null> {
@@ -78,7 +85,19 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
                         'perUnit', (case when o.priced_by = 'weight' then o.last_price else o.last_price / o.units_per_pack end)::float8)
                  from supplier_item o join supplier s2 on s2.id = o.supplier_id and s2.active
                 where o.item_id = si.item_id and o.id <> si.id and o.active and o.last_price is not null and o.units_per_pack > 0
-                order by (case when o.priced_by = 'weight' then o.last_price else o.last_price / o.units_per_pack end) limit 1) as other
+                order by (case when o.priced_by = 'weight' then o.last_price else o.last_price / o.units_per_pack end) limit 1) as other,
+              (select json_build_object('id', o.id, 'supplierName', s2.name)
+                 from supplier_item o join supplier s2 on s2.id = o.supplier_id and s2.active
+                 left join lateral (select max(po.created_at) as at from purchase_order_line pl
+                                      join purchase_order po on po.id = pl.purchase_order_id and po.status <> 'cancelled'
+                                     where pl.supplier_item_id = o.id) lo on true
+                 left join lateral (select max(ph.effective_date)::timestamptz as at from price_history ph
+                                     where ph.supplier_item_id = o.id and ph.source = 'invoice') li on true
+                where o.item_id = si.item_id and o.active
+                order by greatest(lo.at, li.at) desc nulls last,
+                         (case when o.units_per_pack > 0 then case when o.priced_by = 'weight' then o.last_price else o.last_price / o.units_per_pack end end) asc nulls last,
+                         o.id
+                limit 1) as usual
        from supplier_item si
        join item it on it.id = si.item_id
        join location l on l.id = si.location_id
@@ -93,7 +112,9 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
   const lines: PlanLine[] = sheet.map((l) => {
     const e = extra.get(l.supplierItemId);
     const usagePerDay = e?.usagePerDay != null && e.usagePerDay > 0 ? e.usagePerDay : null;
-    const { packs, ...need } = orderNeed({
+    const usualSupplier = e?.usual && e.usual.id !== l.supplierItemId ? e.usual.supplierName : null;
+    const { packs: needPacks, ...need } = orderNeed({
+      counted: l.counted,
       onHand: l.onHand,
       onOrder: l.onOrder,
       par: l.par,
@@ -109,7 +130,8 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
     return {
       ...l,
       ...need,
-      suggested: packs,
+      suggested: usualSupplier ? 0 : needPacks,
+      usualSupplier,
       min: e?.min ?? null,
       usagePerDay,
       prevPrice: e?.prevPrice ?? null,

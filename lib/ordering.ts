@@ -55,6 +55,10 @@ export type Need = {
   packs: number;
   /** What the amount is based on: what gets used per day, or the par level, or nothing to go on. */
   basis: "usage" | "par" | "none";
+  /** True when the item has a daily use but filling back to par asked for more (a slow mover), so par set the amount. */
+  toPar: boolean;
+  /** True when the item has never been counted, so there is no stock figure to work from and nothing is suggested. */
+  uncounted: boolean;
   /** Days the stock on hand will last at the usual rate. Null when the rate is not known. */
   daysLeft: number | null;
   /** True when stock on hand runs out before this order would arrive. */
@@ -66,6 +70,9 @@ export type Need = {
  * - With a known daily use: enough to last until the delivery after next, plus the item's minimum
  *   as a safety cushion, less what is on hand and already on order.
  * - Without one: fill back up to par.
+ * - With both, whichever asks for more: par is the floor, so an item bought once a month is not
+ *   ordered down to almost nothing.
+ * - Never counted: nothing is suggested, because there is no stock figure to subtract.
  */
 export function orderNeed(i: {
   onHand: number;
@@ -76,15 +83,20 @@ export function orderNeed(i: {
   unitsPerPack: number;
   coverDays: number;
   deliveryInDays: number;
+  /** False when the item has never been counted. Defaults to counted. */
+  counted?: boolean;
 }): Need {
   const packsFor = (short: number) => (short > 0 && i.unitsPerPack > 0 ? Math.ceil(short / i.unitsPerPack - 1e-9) : 0);
+  if (i.counted === false) return { packs: 0, basis: "none", toPar: false, uncounted: true, daysLeft: null, runsShort: false };
+  const parPacks = i.par != null ? packsFor(i.par - i.onHand - i.onOrder) : 0;
   if (i.usagePerDay != null && i.usagePerDay > 0) {
     const daysLeft = Math.round((i.onHand / i.usagePerDay) * 10) / 10;
     const target = i.usagePerDay * i.coverDays + (i.min ?? 0);
-    return { packs: packsFor(target - i.onHand - i.onOrder), basis: "usage", daysLeft, runsShort: daysLeft < i.deliveryInDays };
+    const usagePacks = packsFor(target - i.onHand - i.onOrder);
+    return { packs: Math.max(usagePacks, parPacks), basis: "usage", toPar: parPacks > usagePacks, uncounted: false, daysLeft, runsShort: daysLeft < i.deliveryInDays };
   }
-  if (i.par != null) return { packs: packsFor(i.par - i.onHand - i.onOrder), basis: "par", daysLeft: null, runsShort: false };
-  return { packs: 0, basis: "none", daysLeft: null, runsShort: false };
+  if (i.par != null) return { packs: parPacks, basis: "par", toPar: false, uncounted: false, daysLeft: null, runsShort: false };
+  return { packs: 0, basis: "none", toPar: false, uncounted: false, daysLeft: null, runsShort: false };
 }
 
 /** % change from the price before to the price now, to one decimal. Null when there is nothing to compare. */

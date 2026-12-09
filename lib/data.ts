@@ -1313,7 +1313,7 @@ export async function getSiteSummary(q: Queryable, locationId: string): Promise<
      select
        (select count(*)::int from item i where i.location_id = $1 and i.active) as items,
        (select count(*)::int from item i join stock s on s.item_id = i.id
-         where i.active and i.par is not null and s.on_hand < i.par) as "belowPar",
+         where i.active and i.par is not null and s.counted and s.on_hand + s.on_order < i.par) as "belowPar",
        (select count(*)::int from supplier s where s.location_id = $1 and s.active) as suppliers,
        (select count(*)::int from storage_area a where a.location_id = $1 and a.active) as areas,
        (select count(distinct c.storage_area_id)::int from stock_count c join location l on l.id = c.location_id
