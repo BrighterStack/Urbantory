@@ -59,3 +59,10 @@ Not built yet:
 - **Bun Burger Kitchen (Lakewood NJ) is the first site**, created by migration with Jack as its first admin. Further roles are handed out by an admin.
 - **The entity is named "Bun Burger Kitchen" as a stand-in** until the exact legal name is known. An admin of a site can rename the site and its entity; a settings screen for this is still to be built.
 - **The app is live at `urbantory-production.up.railway.app`** (Railway-provided address).
+
+## 2026-12-09 — Giving people roles
+
+- **Admins give roles by email** on the site's Manage page. If the person has not signed in yet, the grant waits (it gives no access) and goes live the first time they sign in with that email.
+- **A waiting grant is only picked up for an email BUN OS has confirmed** (the person clicked a confirmation link, or used Google). This matters because BUN OS's Supabase lets anyone register; without the check, a stranger could register an invited person's address and take their role. It relies on "confirm email" staying switched on in BUN OS's Supabase.
+- **A site always keeps at least one admin who can sign in.** The database refuses to remove the last one.
+- **Changes on the Manage page run as the signed-in person**, so the database itself refuses them unless that person is an admin of that site.

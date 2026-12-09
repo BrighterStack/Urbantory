@@ -1,10 +1,13 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { asUser, listRoles, type RoleAtLocation } from "@/lib/db";
-import { requireUser } from "@/lib/auth/session";
+import { asServer, asUser, claimRoles, listRoles, type RoleAtLocation } from "@/lib/db";
+import { requireUser, type CurrentUser } from "@/lib/auth/session";
 
-async function loadRoles(userId: string): Promise<RoleAtLocation[] | null> {
+async function loadRoles(user: CurrentUser): Promise<RoleAtLocation[] | null> {
   try {
-    return await asUser(userId, listRoles);
+    // Pick up any roles an admin gave this person by email before they signed in.
+    await asServer((q) => claimRoles(q, user));
+    return await asUser(user.id, listRoles);
   } catch (err) {
     console.error("Could not load roles", err instanceof Error ? err.message : err);
     return null;
@@ -22,11 +25,13 @@ export default function Home() {
 
 async function HomeContent() {
   const user = await requireUser();
-  const roles = await loadRoles(user.id);
+  const roles = await loadRoles(user);
 
-  const bySite = new Map<string, string[]>();
+  const bySite = new Map<string, { name: string; roles: string[] }>();
   for (const r of roles ?? []) {
-    bySite.set(r.locationName, [...(bySite.get(r.locationName) ?? []), r.role]);
+    const site = bySite.get(r.locationId) ?? { name: r.locationName, roles: [] };
+    site.roles.push(r.role);
+    bySite.set(r.locationId, site);
   }
 
   return (
@@ -55,10 +60,23 @@ async function HomeContent() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-medium opacity-70">Your sites</h2>
           <ul className="flex flex-col gap-2">
-            {[...bySite].map(([site, siteRoles]) => (
-              <li key={site} className="rounded-lg border border-black/10 p-3 dark:border-white/15">
-                <div className="font-medium">{site}</div>
-                <div className="text-sm capitalize opacity-70">{siteRoles.join(", ")}</div>
+            {[...bySite].map(([locationId, site]) => (
+              <li
+                key={locationId}
+                className="flex items-center justify-between gap-3 rounded-lg border border-black/10 p-3 dark:border-white/15"
+              >
+                <div>
+                  <div className="font-medium">{site.name}</div>
+                  <div className="text-sm capitalize opacity-70">{site.roles.join(", ")}</div>
+                </div>
+                {site.roles.includes("admin") ? (
+                  <Link
+                    href={`/sites/${locationId}`}
+                    className="rounded-lg border border-black/20 px-3 py-2 text-sm dark:border-white/20"
+                  >
+                    Manage
+                  </Link>
+                ) : null}
               </li>
             ))}
           </ul>

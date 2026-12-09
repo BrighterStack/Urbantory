@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createBunosClient } from "./bunos";
 
-export type CurrentUser = { id: string; email: string | null };
+/** emailConfirmed: BUN OS has proof this email belongs to this person (they clicked a link, or signed in with Google). */
+export type CurrentUser = { id: string; email: string | null; emailConfirmed: boolean };
 
 /**
  * Who is signed in, checked with BUN OS on every request (never trusted from the cookie alone).
@@ -13,7 +14,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
-  return { id: data.user.id, email: data.user.email ?? null };
+  return {
+    id: data.user.id,
+    email: data.user.email?.trim().toLowerCase() ?? null,
+    emailConfirmed: !!data.user.email_confirmed_at,
+  };
 });
 
 /** For pages: sends anyone who is not signed in to the sign-in page. */

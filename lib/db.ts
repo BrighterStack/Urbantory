@@ -43,6 +43,122 @@ export async function listRoles(q: Queryable): Promise<RoleAtLocation[]> {
   return res.rows as RoleAtLocation[];
 }
 
+// ---------------------------------------------------------------------------
+// Roles by email
+// ---------------------------------------------------------------------------
+
+/**
+ * Turn pending grants (made by email) into live roles for the person who just proved they own
+ * that email. MUST run with the server's own database access, never as the person, and only with
+ * an email that BUN OS has confirmed: otherwise anyone could register someone else's address
+ * and pick up their role.
+ */
+export async function claimRoles(
+  conn: Queryable,
+  user: { id: string; email: string | null; emailConfirmed: boolean },
+): Promise<void> {
+  if (!user.email || !user.emailConfirmed || !UUID.test(user.id)) return;
+  await conn.query("begin");
+  try {
+    await conn.query(
+      `update user_role p set user_id = $1
+       where p.user_id is null and p.email = $2
+         and not exists (
+           select 1 from user_role x
+           where x.user_id = $1 and x.location_id = p.location_id and x.role = p.role)`,
+      [user.id, user.email],
+    );
+    // Anything still pending for this email duplicates a role the person already holds.
+    await conn.query("delete from user_role where user_id is null and email = $1", [user.email]);
+    // Keep the email on file so admins see a name, not an id.
+    await conn.query("update user_role set email = $2 where user_id = $1 and email is distinct from $2", [
+      user.id,
+      user.email,
+    ]);
+    await conn.query("commit");
+  } catch (err) {
+    await conn.query("rollback");
+    throw err;
+  }
+}
+
+export const ROLES = ["counter", "receiver", "buyer", "manager", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+export type SiteInfo = { locationId: string; name: string; entityId: string; entityName: string; isAdmin: boolean };
+
+/** A site the person belongs to, or null (not a member, or no such site: the rules hide it either way). */
+export async function getSite(q: Queryable, locationId: string): Promise<SiteInfo | null> {
+  if (!UUID.test(locationId)) return null;
+  const res = await q.query(
+    `select l.id as "locationId", l.name, e.id as "entityId", e.name as "entityName",
+            app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin"
+     from location l join entity e on e.id = l.entity_id
+     where l.id = $1`,
+    [locationId],
+  );
+  return (res.rows[0] as SiteInfo | undefined) ?? null;
+}
+
+export type SiteRole = { id: string; email: string | null; userId: string | null; role: Role; pending: boolean };
+
+export async function listSiteRoles(q: Queryable, locationId: string): Promise<SiteRole[]> {
+  const res = await q.query(
+    `select id, email, user_id as "userId", role::text as role, (user_id is null) as pending
+     from user_role where location_id = $1
+     order by coalesce(email, user_id::text), role`,
+    [locationId],
+  );
+  return res.rows as SiteRole[];
+}
+
+/** Give a role by email. If we already know whose email it is, the role is live at once; otherwise it waits. */
+export async function grantRole(q: Queryable, locationId: string, email: string, role: Role): Promise<void> {
+  await q.query(
+    `insert into user_role (location_id, user_id, email, role, granted_by)
+     select $1::uuid,
+            (select ur.user_id from user_role ur where ur.email = $2 and ur.user_id is not null limit 1),
+            $2, $3::public.app_role, (select auth.uid())
+     where not exists (
+       select 1 from user_role x
+       where x.location_id = $1::uuid and x.email = $2 and x.role = $3::public.app_role)`,
+    [locationId, email, role],
+  );
+}
+
+/** Returns false when nothing was removed (no such row, or not allowed). */
+export async function revokeRole(q: Queryable, locationId: string, roleRowId: string): Promise<boolean> {
+  const res = await q.query("delete from user_role where id = $1 and location_id = $2 returning id", [
+    roleRowId,
+    locationId,
+  ]);
+  return res.rows.length > 0;
+}
+
+/** Returns false when nothing changed (not an admin of this site). */
+export async function renameSite(
+  q: Queryable,
+  locationId: string,
+  siteName: string,
+  entityName: string,
+): Promise<boolean> {
+  const site = await q.query("update location set name = $2 where id = $1 returning entity_id", [locationId, siteName]);
+  if (site.rows.length === 0) return false;
+  const entityId = (site.rows[0] as { entity_id: string }).entity_id;
+  await q.query("update entity set name = $2 where id = $1", [entityId, entityName]);
+  return true;
+}
+
+/** Run a trusted server-side job with the server's own database access (security rules off). Use sparingly. */
+export async function asServer<T>(fn: (q: Queryable) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    return await fn(client);
+  } finally {
+    client.release();
+  }
+}
+
 let pool: Pool | null = null;
 
 function getPool(): Pool {
