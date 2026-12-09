@@ -7,9 +7,6 @@ import { addToQueue, draftKey, readQueue, sendQueue } from "./count-queue";
 type SheetItem = { id: string; name: string; units: { unit: string }[]; last: string };
 type Draft = { clientId: string; values: Record<string, string> };
 
-const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-3 py-3 text-lg outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60";
-
 /**
  * The count sheet. Works with no signal: what is typed is kept on the phone as you go, and a
  * submitted count waits on the phone until it can be sent.
@@ -124,18 +121,18 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
         {items.map((item) => (
           <li
             key={item.id}
-            className={`flex flex-col gap-2 rounded-2xl border bg-surface p-4 shadow-sm ${recount?.[item.id] ? "border-amber-500 !bg-amber-500/10" : "border-line"}`}
+            className={`card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${recount?.[item.id] ? "!bg-amber-500/15" : ""}`}
           >
-            {recount?.[item.id] ? <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
-            <div className="flex items-baseline justify-between gap-3">
+            {recount?.[item.id] ? <p className="w-full text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
+            <div className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">{item.name}</span>
               <span className="text-xs opacity-60">{item.last}</span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex shrink-0 gap-1.5">
               {item.units.map((u) => {
                 const field = `${item.id}|${u.unit}`;
                 return (
-                  <label key={u.unit} className="flex-1 text-xs font-medium capitalize">
+                  <label key={u.unit} className="w-[4.25rem] text-[11px] font-medium capitalize leading-tight text-muted">
                     {u.unit}
                     <input
                       type="number"
@@ -145,7 +142,7 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
                       disabled={!draft}
                       value={draft?.values[field] ?? ""}
                       onChange={(e) => change(field, e.target.value)}
-                      className={inputClass}
+                      className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-base text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
                     />
                   </label>
                 );
