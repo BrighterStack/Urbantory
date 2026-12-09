@@ -79,7 +79,6 @@ export function SiteShell({
     { href: `${base}/count`, label: "Count", icon: "count", group: "Daily", show: can(site, "counter", "manager", "admin") },
     { href: `${base}/orders`, label: "Orders", icon: "orders", group: "Daily", show: can(site, "buyer", "manager", "admin") },
     { href: `${base}/receive`, label: "Receive", icon: "receive", group: "Daily", show: can(site, "receiver", "buyer", "manager", "admin") },
-    { href: `${base}/waste`, label: "Waste", icon: "items", group: "Daily", show: true },
     { href: `${base}/alerts`, label: "Alerts", icon: "alerts", group: "Daily", show: true, badge: site.openAlerts || undefined },
     { href: `${base}/invoices`, label: "Invoices", icon: "invoices", group: "Money", show: can(site, "buyer", "manager", "admin") },
     { href: `${base}/credits`, label: "Credits", icon: "credits", group: "Money", show: can(site, "buyer", "manager", "admin") },

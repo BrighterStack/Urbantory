@@ -238,3 +238,7 @@ Not built yet:
 - **Sign-in limit per account** as well as per network address, and the typed email is no longer written to the server log on a failed sign-in. The limit is still held in memory per server.
 - **Orders can be changed until they are sent.** Amounts can be edited or a line removed while an order is waiting for approval or approved. Where the location needs a manager's approval, a buyer's change sends it back for approval.
 - **"All arrived as ordered" was already one tap:** the receiving sheet opens with the ordered amounts filled in.
+
+## 2026-12-09 — Waste log removed
+
+- The waste log screen, its menu link and its code were removed the same day at Jack's request. The empty `waste_log` table is still in the database; dropping it needs a yes first (schema drops are asked about).

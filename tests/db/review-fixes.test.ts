@@ -3,7 +3,6 @@ import { getCountSheet, listWalkOrder, saveWalkOrder, updateOrderLines, createOr
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
-import { listWaste, logWaste } from "@/lib/waste";
 import { listAlerts } from "@/lib/invoices/data";
 import { getOrderPlan } from "@/lib/order-plan";
 import { getWeeklyFoodCost, saveSalesDay } from "@/lib/recipes/data";
@@ -292,19 +291,6 @@ describe("smaller review items", () => {
     expect(await withUser(conn, ids.counterA, (q) => listCredits(q, site))).toEqual([]);
     const seen = await withUser(conn, ids.counterA, (q) => q.query("select count(*)::int as n from invoice"));
     expect((seen.rows[0] as { n: number }).n).toBe(0);
-  });
-
-  it("anyone at the location can log waste; only buyers and up see its value", async () => {
-    const lettuce = await item("Waste Lettuce", [area1]);
-    await product(lettuce, "WLT-1"); // $10 for 10 = $1 each
-    await expect(run((q) => logWaste(q, site, { itemId: lettuce, qty: 0, reason: "spoiled" }))).rejects.toThrow(/how much/);
-    await expect(run((q) => logWaste(q, site, { itemId: lettuce, qty: 2, reason: "bored" }))).rejects.toThrow(/reason/);
-    await withUser(conn, ids.counterA, (q) => logWaste(q, site, { itemId: lettuce, qty: 3, reason: "spoiled", note: "left out overnight" }));
-    const mine = await run((q) => listWaste(q, site, true));
-    expect(mine.rows[0]).toMatchObject({ itemName: "Waste Lettuce", qty: 3, unit: "each", reason: "spoiled", value: 3 });
-    expect(mine.totalValue).toBe(3);
-    expect((await withUser(conn, ids.counterA, (q) => listWaste(q, site, false))).rows[0].value).toBeNull();
-    await expect(withUser(conn, ids.buyerB, (q) => logWaste(q, site, { itemId: lettuce, qty: 1, reason: "spoiled" }))).rejects.toThrow();
   });
 
   it("an order can be changed until it is sent", async () => {
