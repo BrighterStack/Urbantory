@@ -39,7 +39,7 @@ export async function submitReceiptAction(form: FormData) {
   }
 
   await act(locationId, backTo, (q, user) =>
-    submitReceipt(q, locationId, { supplierId, orderId, userId: user.id, receiverName: text(form, "receiverName"), lines, photos }),
+    submitReceipt(q, locationId, { supplierId, orderId, userId: user.id, receiverName: text(form, "receiverName"), lines, photos, clientId: text(form, "clientId") || null }),
   );
   redirect(withNotice(base, "ok", "Delivery received. Stock has been updated."));
 }

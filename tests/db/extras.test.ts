@@ -190,7 +190,7 @@ describe("alerts that depend on the clock or on stock", () => {
     expect(await mine("order_not_received")).toHaveLength(1);
 
     // Fix them: receive the order, lower the minimum.
-    await as(ids.buyerA, (q) => submitReceipt(q, ids.siteA, { supplierId: ids.supplierA, orderId: order.id, userId: ids.buyerA, receiverName: "Pat", lines: [] }));
+    await as(ids.buyerA, async (q) => submitReceipt(q, ids.siteA, { supplierId: ids.supplierA, orderId: order.id, userId: ids.buyerA, receiverName: "Pat", lines: (await getOrder(q, ids.siteA, order.id))!.lines.map((l) => ({ supplierItemId: l.supplierItemId, orderLineId: l.id, qtyReceived: l.qty })) }));
     await conn.query(`update item set min = 0 where id = $1`, [item]);
     await as(ids.counterA, (q) => raiseDueAlerts(q, ids.siteA));
     expect(await mine("order_not_received")).toHaveLength(0);

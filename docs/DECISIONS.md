@@ -174,3 +174,12 @@ Not built yet:
 - **Invoices** already took PDFs and photos. **Receiving** photos stay photos (evidence), not read.
 - One shared rule for uploads that get read (`lib/upload.ts`): PDF, JPG, PNG or WebP, 9 MB at most, checked by the file's first bytes.
 - Reading needs `ANTHROPIC_API_KEY` set in Railway. Without it the screens say reading is not switched on and nothing breaks.
+
+## 2026-12-09 — Stock, receiving and credit fixes from the review
+
+- **Stock on hand** is each item's latest counted amount in each area it is kept in, plus deliveries since its newest count. An item left blank on a count sheet keeps its last counted amount; it no longer drops out. An item kept in two areas no longer has a delivery added twice.
+- **Offline counts** are dated when they were counted on the phone, not when they reach the server (ignored if in the future or more than 3 days old).
+- **A delivery is received once.** One submitted receipt per order (enforced by the database), and each receiving sheet carries a one-time id so a double tap saves one delivery.
+- **Receiving against an order needs an amount on every line** (0 if none came). A blank is no longer taken as "all arrived". Receiving less than ordered raises the shortage alert even when nobody picks "Short".
+- **Refused credits:** a product priced per lb is credited at packs x lb per pack x price; a refused line on a delivery with no order keeps the amount refused.
+- **Invoices:** the same product billed on two lines is matched once against the delivery (the second line becomes a credit to review). A delivery picked by hand must be that supplier's and not already on another invoice. An older invoice posted late stays in the price history but does not replace the current price.

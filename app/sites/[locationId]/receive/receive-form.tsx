@@ -18,21 +18,25 @@ export function ReceiveForm({
   orderId,
   lines,
   defaultReceiver,
+  clientId,
 }: {
   locationId: string;
   supplierId: string;
   orderId: string | null;
   lines: ReceiveSheetLine[];
   defaultReceiver: string;
+  /** A one-time id for this sheet, so a double tap on Submit saves one delivery. */
+  clientId: string;
 }) {
   return (
     <form action={submitReceiptAction} className="flex flex-col gap-3">
       <input type="hidden" name="locationId" value={locationId} />
       <input type="hidden" name="supplierId" value={supplierId} />
+      <input type="hidden" name="clientId" value={clientId} />
       {orderId ? <input type="hidden" name="orderId" value={orderId} /> : null}
       <p className="text-sm opacity-70">
         {orderId
-          ? "Amounts are filled in as ordered. Change any that are different. Amounts are in packs."
+          ? "Amounts are filled in as ordered. Change any that are different, and enter 0 for anything that did not come. Amounts are in packs."
           : "Enter the packs delivered for each product. Leave the rest blank."}
       </p>
       <ul className="flex flex-col gap-2">
@@ -60,6 +64,7 @@ export function ReceiveForm({
                     min="0"
                     step="any"
                     defaultValue={l.qtyOrdered ?? ""}
+                    required={orderId != null}
                     className={`${smallInputClass} text-lg`}
                   />
                 </label>

@@ -205,6 +205,18 @@ export async function checkInvoice(
     }
   }
 
+  // A delivery chosen by hand must be this supplier's, submitted, and not already used by another invoice.
+  if (inv.receiptId) {
+    const ok = await rows<{ id: string }>(
+      q,
+      `select r.id from receipt r
+       where r.id = $1 and r.location_id = $2 and r.supplier_id = $3 and r.status = 'submitted'
+         and not exists (select 1 from invoice i where i.receipt_id = r.id and i.id <> $4 and i.status not in ('duplicate', 'rejected'))`,
+      [inv.receiptId, locationId, inv.supplierId, invoiceId],
+    );
+    if (!ok[0]) inv.receiptId = null;
+  }
+
   // Step 9 needs the delivery this invoice is for: link it when there is exactly one candidate.
   if (inv.supplierId && !inv.receiptId) {
     const candidates = await listReceiptCandidates(q, locationId, inv.supplierId, invoiceId, inv.invoiceDate);
@@ -255,6 +267,10 @@ export async function checkInvoice(
       )
     : [];
 
+  // What is left of each delivered product as lines are matched, so the same product billed on
+  // two lines cannot be matched twice against one delivery.
+  const left = new Map(received.map((r) => [r.supplierItemId, { packs: r.packs ?? 0, weight: r.weight ?? 0 }]));
+
   let reviewCount = 0;
   let flagged = false;
   for (const l of lines) {
@@ -286,11 +302,18 @@ export async function checkInvoice(
           // Step 9: billed vs received.
           const got = received.find((r) => r.supplierItemId === product.id);
           const byWeight = product.isCatchWeight && got?.weight != null && got.weight > 0;
+          const remaining = left.get(product.id) ?? { packs: 0, weight: 0 };
+          const billedQty = byWeight ? convertedQty : convertedQty / product.unitsPerPack;
           const match = !inv.receiptId
             ? threeWayMatch({ billed: 0, received: null })
             : byWeight
-              ? threeWayMatch({ billed: convertedQty, received: got!.weight, tolerance: 0.1 })
-              : threeWayMatch({ billed: convertedQty / product.unitsPerPack, received: got?.packs ?? 0 });
+              ? threeWayMatch({ billed: billedQty, received: remaining.weight, tolerance: 0.1 })
+              : threeWayMatch({ billed: billedQty, received: remaining.packs });
+          if (inv.receiptId) {
+            if (byWeight) remaining.weight = Math.max(0, remaining.weight - billedQty);
+            else remaining.packs = Math.max(0, remaining.packs - billedQty);
+            left.set(product.id, remaining);
+          }
           threeWay = match.status;
           if (match.creditQty > 0) {
             const billed = byWeight ? convertedQty : convertedQty / product.unitsPerPack;
@@ -509,7 +532,13 @@ export async function postInvoice(q: Queryable, locationId: string, invoiceId: s
          values ($1, $2, $3, coalesce($4::date, current_date), 'invoice', $5)`,
         [locationId, l.supplierItemId, price, inv.invoiceDate, l.id],
       );
-      await q.query(`update supplier_item set last_price = $2 where id = $1 and location_id = $3`, [l.supplierItemId, price, locationId]);
+      await q.query(
+        `update supplier_item si set last_price = $2
+         where si.id = $1 and si.location_id = $3
+           -- Only when no later-dated invoice has already set the price: an older invoice posted late keeps its place in the history but does not become the current price.
+           and not exists (select 1 from price_history ph where ph.supplier_item_id = si.id and ph.source = 'invoice' and ph.effective_date > coalesce($4::date, current_date))`,
+        [l.supplierItemId, price, locationId, inv.invoiceDate],
+      );
     }
 
     if (l.creditQty != null && l.creditQty > 0) {

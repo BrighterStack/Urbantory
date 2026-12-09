@@ -22,6 +22,7 @@ export default sitePage(async function ReceiveOrderPage({
     >
       {open ? (
         <ReceiveForm
+          clientId={crypto.randomUUID()}
           locationId={site.locationId}
           supplierId={order.supplierId}
           orderId={order.id}

@@ -38,21 +38,24 @@ async function rows<T>(q: Queryable, text: string, params: unknown[] = []): Prom
 // ---------------------------------------------------------------------------
 // Stock on hand
 // ---------------------------------------------------------------------------
-// On hand = the latest finished count of each storage area + deliveries received since.
+// On hand = each item's latest counted amount in each area it is kept in + deliveries received since.
 // ("Used" is not subtracted yet: that needs recipes and sales, which come in a later phase.)
 // On order = quantities on orders that are approved or sent but not yet received.
 // $1 is always the location id.
 const STOCK_CTE = `
-  with latest_count as (
-    select distinct on (c.storage_area_id) c.id, c.submitted_at
-    from stock_count c
+  with area_line as (
+    -- For each item in each area it is kept in: its line on the most recent count of that area
+    -- that included it. An item skipped on a later sheet keeps its last counted amount.
+    select distinct on (l.item_id, l.storage_area_id) l.item_id, l.qty_base, c.submitted_at
+    from stock_count_line l
+    join stock_count c on c.id = l.stock_count_id
+    join item_storage s on s.item_id = l.item_id and s.storage_area_id = l.storage_area_id
     where c.location_id = $1 and c.status in ('submitted', 'locked') and c.storage_area_id is not null
-    order by c.storage_area_id, c.submitted_at desc
+    order by l.item_id, l.storage_area_id, c.submitted_at desc
   ),
   counted as (
-    select l.item_id, sum(l.qty_base) as qty, min(c.submitted_at) as since
-    from stock_count_line l join latest_count c on c.id = l.stock_count_id
-    group by l.item_id
+    -- Deliveries are added from the item's newest count on, so one kept in two areas is not added twice.
+    select item_id, sum(qty_base) as qty, max(submitted_at) as since from area_line group by item_id
   ),
   received as (
     select si.item_id,
@@ -622,7 +625,7 @@ export async function findCountGaps(q: Queryable, locationId: string, areaId: st
 export async function submitCount(
   q: Queryable,
   locationId: string,
-  input: { areaId: string; userId: string; clientId: string; entries: CountEntry[]; recounted?: string[] },
+  input: { areaId: string; userId: string; clientId: string; entries: CountEntry[]; recounted?: string[]; /** When it was counted on the phone (ISO time). */ countedAt?: string | null },
 ): Promise<{ id: string; lines: number }> {
   if (!isUuid(input.areaId) || !isUuid(input.clientId)) throw new UserError("That count could not be saved.");
   const existing = await rows<{ id: string; lines: number }>(
@@ -652,15 +655,20 @@ export async function submitCount(
   }
   if (lines.length === 0) throw new UserError("Nothing was counted. Enter at least one amount (0 is fine).");
 
+  const countedAt = input.countedAt && !Number.isNaN(Date.parse(input.countedAt)) ? new Date(input.countedAt).toISOString() : null;
   const count = (
     await rows<{ id: string }>(
       q,
       `insert into stock_count (location_id, storage_area_id, count_type, status, count_date, counted_by, client_id, submitted_at)
        select $1, $2,
-              case when extract(dow from now() at time zone l.timezone) = l.weekly_count_dow then 'weekly' else 'daily' end::public.count_type,
-              'submitted', (now() at time zone l.timezone)::date, $3, $4, now()
-       from location l where l.id = $1 returning id`,
-      [locationId, input.areaId, input.userId, input.clientId],
+              case when extract(dow from t.at at time zone l.timezone) = l.weekly_count_dow then 'weekly' else 'daily' end::public.count_type,
+              'submitted', (t.at at time zone l.timezone)::date, $3, $4, t.at
+       from location l,
+            -- A count made offline is dated when it was counted, as long as that is believable
+            -- (not in the future, not more than 3 days old). Otherwise it is dated now.
+            (select case when $5::timestamptz <= now() and $5::timestamptz > now() - interval '3 days' then $5::timestamptz else now() end as at) t
+       where l.id = $1 returning id`,
+      [locationId, input.areaId, input.userId, input.clientId, countedAt],
     )
   )[0];
   for (const line of lines) {
@@ -1066,6 +1074,8 @@ export async function submitReceipt(
     receiverName: string;
     lines: ReceiveLineInput[];
     photos?: ReceiptPhotoInput[];
+    /** A one-time id from the form, so the same delivery sent twice (a double tap) is stored once. */
+    clientId?: string | null;
   },
 ): Promise<string> {
   const receiverName = input.receiverName.trim();
@@ -1078,8 +1088,16 @@ export async function submitReceipt(
     if (!isPhoto(p.bytes, p.contentType)) throw new UserError("Photos must be JPG or PNG pictures.");
   }
 
+  const clientId = isUuid(input.clientId) ? input.clientId : null;
+  if (clientId) {
+    const sent = await rows<{ id: string }>(q, `select id from receipt where location_id = $1 and client_id = $2`, [locationId, clientId]);
+    if (sent[0]) return sent[0].id;
+  }
+
   let expected: ReceiveSheetLine[];
   if (input.orderId) {
+    // One receiver at a time per order: a second submit waits here, then sees the order is closed.
+    if (isUuid(input.orderId)) await q.query(`select pg_advisory_xact_lock(hashtext($1))`, [input.orderId]);
     const order = await getOrder(q, locationId, input.orderId);
     if (!order || order.supplierId !== input.supplierId) throw new UserError("Order not found.");
     if (order.status !== "approved" && order.status !== "sent") {
@@ -1101,15 +1119,20 @@ export async function submitReceipt(
 
   const keyOf = (l: { supplierItemId: string; orderLineId?: string | null }) => l.orderLineId ?? l.supplierItemId;
   const given = new Map(input.lines.map((l) => [keyOf(l), l]));
-  const toSave: (ReceiveLineInput & { qtyOrdered: number | null; qty: number })[] = [];
+  const toSave: (ReceiveLineInput & { qtyOrdered: number | null; qty: number; refused: number | null })[] = [];
 
   for (const exp of expected) {
     const line = given.get(keyOf(exp));
     const problem = line?.problem && PROBLEMS.includes(line.problem) ? line.problem : null;
-    // With an order, every line is recorded (a blank amount means "as ordered"). Without one,
-    // only the products actually delivered or flagged are recorded.
+    // With an order, every line is recorded and needs an amount (0 if none came): a blank is not
+    // taken to mean "all arrived". Without an order, only products delivered or flagged are recorded.
     if (!input.orderId && !(line && ((line.qtyReceived ?? 0) > 0 || problem))) continue;
-    const qty = problem === "refused" ? 0 : (line?.qtyReceived ?? exp.qtyOrdered ?? 0);
+    const refused = problem === "refused" ? (line?.qtyReceived ?? exp.qtyOrdered ?? null) : null;
+    if (problem === "refused" && !(refused != null && refused > 0)) throw new UserError(`${exp.itemName}: enter how many were refused.`);
+    if (input.orderId && problem !== "refused" && line?.qtyReceived == null) {
+      throw new UserError(`${exp.itemName}: enter how many arrived (0 if none came).`);
+    }
+    const qty = problem === "refused" ? 0 : (line?.qtyReceived ?? 0);
     if (qty < 0) throw new UserError(`${exp.itemName}: the amount received cannot be negative.`);
     if (qty > 0 && exp.isCatchWeight && !((line?.weightLb ?? 0) > 0)) {
       throw new UserError(`${exp.itemName}: enter the actual weight in lb.`);
@@ -1122,6 +1145,7 @@ export async function submitReceipt(
       orderLineId: exp.orderLineId,
       qtyOrdered: exp.qtyOrdered,
       qty,
+      refused,
       qtyReceived: qty,
       weightLb: qty > 0 ? (line?.weightLb ?? null) : null,
       temperatureF: line?.temperatureF ?? null,
@@ -1134,9 +1158,9 @@ export async function submitReceipt(
   const receipt = (
     await rows<{ id: string }>(
       q,
-      `insert into receipt (location_id, supplier_id, purchase_order_id, status, received_by, receiver_name)
-       values ($1, $2, $3, 'draft', $4, $5) returning id`,
-      [locationId, input.supplierId, input.orderId || null, input.userId, receiverName],
+      `insert into receipt (location_id, supplier_id, purchase_order_id, status, received_by, receiver_name, client_id)
+       values ($1, $2, $3, 'draft', $4, $5, $6) returning id`,
+      [locationId, input.supplierId, input.orderId || null, input.userId, receiverName, clientId],
     )
   )[0];
   const lineIds = new Map<string, string>();
@@ -1144,8 +1168,8 @@ export async function submitReceipt(
     const saved = await rows<{ id: string }>(
       q,
       `insert into receipt_line (location_id, receipt_id, supplier_item_id, purchase_order_line_id, qty_ordered, qty_received,
-                                 actual_weight_lb, temperature_f, problem, note, unit_price)
-       select $1, $2, si.id, $4, $5, $6, $7, $8, $9::public.receipt_problem, $10, si.last_price
+                                 actual_weight_lb, temperature_f, problem, note, unit_price, qty_refused)
+       select $1, $2, si.id, $4, $5, $6, $7, $8, $9::public.receipt_problem, $10, si.last_price, $11
        from supplier_item si where si.id = $3 and si.location_id = $1 returning id`,
       [
         locationId,
@@ -1158,6 +1182,7 @@ export async function submitReceipt(
         line.temperatureF ?? null,
         line.problem ?? null,
         line.note ?? null,
+        line.refused,
       ],
     );
     if (saved[0]) lineIds.set(keyOf(line), saved[0].id);
@@ -1170,7 +1195,13 @@ export async function submitReceipt(
       [locationId, receipt.id, lineId ?? null, p.contentType, p.bytes],
     );
   }
-  await q.query(`update receipt set status = 'submitted', received_at = now() where id = $1`, [receipt.id]);
+  try {
+    await q.query(`update receipt set status = 'submitted', received_at = now() where id = $1`, [receipt.id]);
+  } catch (err) {
+    // The database allows one submitted receipt per order.
+    if ((err as { code?: string }).code === "23505") throw new UserError("This order has already been received.");
+    throw err;
+  }
   return receipt.id;
 }
 

@@ -26,6 +26,7 @@ export default sitePage(async function ReceiveSupplierPage({
         <Empty>This supplier has no products yet.</Empty>
       ) : (
         <ReceiveForm
+          clientId={crypto.randomUUID()}
           locationId={site.locationId}
           supplierId={data.supplier.id}
           orderId={null}
