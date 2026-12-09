@@ -259,3 +259,8 @@ Not built yet:
 
 - Lists of data (items, orders, invoices, credits, alerts, counts, receiving) are one bordered panel with thin lines between rows, not a stack of separate cards, so about twice as many rows fit on a phone. The style lives in one place (`.rows` in `app/globals.css`).
 - Buttons, inputs, filter chips, headings and page padding were slimmed to match. Text inputs stay at 16px so phones do not zoom in on them.
+
+## 2026-12-09 — Full-cycle test; top spend nets off credits
+
+- `tests/db/full-cycle.test.ts` walks one product through the whole app in order: new item, count, order sheet, order, supplier link, short delivery, invoice, credit, recipe cost, food cost report, next count.
+- It found one mismatch: the food cost headline subtracted credits but "top spend" showed the full billed amount. Top spend now subtracts credits too, so the two agree.

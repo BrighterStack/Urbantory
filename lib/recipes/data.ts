@@ -220,7 +220,7 @@ export async function getFoodCost(q: Queryable, locationId: string, days = 14): 
   );
   const topSpend = await rows<FoodCost["topSpend"][number]>(
     q,
-    `select it.name, it.cost_group::text as "costGroup", sum(il.line_total)::float8 as spend
+    `select it.name, it.cost_group::text as "costGroup", sum(il.line_total - coalesce(il.credit_amount, 0))::float8 as spend
      from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
      join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
      where i.location_id = $1 and i.status = 'posted' and coalesce(i.invoice_date, i.posted_at::date) >= current_date - ($2::int - 1)
