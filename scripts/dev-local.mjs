@@ -23,7 +23,7 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
 // A second, made-up location (local try-out only) so moving between locations can be tried.
 await db.exec(`
   with e as (insert into entity (name) values ('Example Group Two') returning id),
-       l as (insert into location (entity_id, name, timezone) select id, 'Example Second Kitchen', 'America/New_York' from e returning id)
+       l as (insert into location (entity_id, name, timezone, brand) select id, 'Example Second Kitchen', 'America/New_York', 'bao' from e returning id)
   insert into user_role (location_id, user_id, role) select id, '${TEST_USER}', 'admin' from l;
 `);
 // Give the test admin every role, so every screen can be tried.

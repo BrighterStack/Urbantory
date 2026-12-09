@@ -1,15 +1,33 @@
 @import "tailwindcss";
 
-/* One place for the app's colors. Light by default; dark follows the phone's setting. */
+/*
+ * One place for the app's colors: the two restaurant brands.
+ *   BUN is black (#0A0A0A) and yellow (#FFD100).
+ *   BAO is cream (#FEFAF3) and red (#E43D2F).
+ * The page is Bao's cream with Bun's black ink. Each location wears its own brand's colors
+ * (data-scheme="bun" or "bao"), so it is obvious at a glance which location you are in.
+ */
+:root,
+[data-scheme="bun"] {
+  --brand: #0a0a0a;
+  --brand-ink: #ffd100;
+  --brand-soft: #fff2b3;
+  --brand-text: #0a0a0a;
+}
+[data-scheme="bao"] {
+  --brand: #e43d2f;
+  --brand-ink: #fefaf3;
+  --brand-soft: #fbe0dc;
+  --brand-text: #c22d20;
+}
 :root {
-  --background: #f4f3ef;
+  --background: #fefaf3;
   --surface: #ffffff;
-  --foreground: #1c1b18;
-  --muted: #6d6a62;
-  --line: #e3e0d8;
-  --brand: #1d5c48;
-  --brand-ink: #ffffff;
-  --brand-soft: #e2efe9;
+  --foreground: #0a0a0a;
+  --muted: #6e675b;
+  --line: #e9e2d3;
+  --bun: #ffd100;
+  --bao: #e43d2f;
 }
 
 @theme inline {
@@ -21,20 +39,33 @@
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-bun: var(--bun);
+  --color-bao: var(--bao);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #111210;
-    --surface: #1b1c19;
-    --foreground: #ecebe7;
-    --muted: #a09d94;
-    --line: #2f312c;
-    --brand: #58b896;
-    --brand-ink: #0c1411;
-    --brand-soft: #1c2b25;
+    --background: #0a0a0a;
+    --surface: #17161a;
+    --foreground: #fefaf3;
+    --muted: #a8a195;
+    --line: #2c2a2e;
+  }
+  :root,
+  [data-scheme="bun"] {
+    --brand: #ffd100;
+    --brand-ink: #0a0a0a;
+    --brand-soft: #332b00;
+    --brand-text: #ffd100;
+  }
+  [data-scheme="bao"] {
+    --brand: #e43d2f;
+    --brand-ink: #fefaf3;
+    --brand-soft: #3a1512;
+    --brand-text: #ff7a6e;
   }
 }
 
@@ -45,7 +76,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Number fields and pickers pick up the app's colors. */
+/* Number fields and pickers pick up the brand color. */
 input,
 select,
 textarea {

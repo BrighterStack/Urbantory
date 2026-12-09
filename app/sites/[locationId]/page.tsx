@@ -8,7 +8,7 @@ import { loadSite } from "@/lib/site";
 
 type Tone = "good" | "warn" | "bad" | undefined;
 const TONE: Record<string, string> = {
-  good: "text-brand",
+  good: "text-brand-text",
   warn: "text-amber-700 dark:text-amber-400",
   bad: "text-red-600 dark:text-red-400",
 };
@@ -146,7 +146,7 @@ export default sitePage(async function SiteHome({ params, searchParams }: PagePr
           {more.map((t) => (
             <li key={t.href}>
               <Link href={t.href} className="flex items-center gap-3 px-4 py-3 hover:bg-black/5 dark:hover:bg-white/10">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
                   <Icon name={t.icon} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">

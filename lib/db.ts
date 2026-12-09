@@ -95,6 +95,8 @@ export type SiteInfo = {
   roles: Role[];
   /** Every location this person can open, for the location switcher. */
   sites: { id: string; name: string }[];
+  /** Which restaurant brand's colors this location wears. */
+  brand: "bun" | "bao";
   /** Open alerts at this site, for the bell. */
   openAlerts: number;
 };
@@ -108,7 +110,7 @@ export function can(site: SiteInfo, ...roles: Role[]): boolean {
 export async function getSite(q: Queryable, locationId: string): Promise<SiteInfo | null> {
   if (!UUID.test(locationId)) return null;
   const res = await q.query(
-    `select l.id as "locationId", l.name, e.id as "entityId", e.name as "entityName",
+    `select l.id as "locationId", l.name, l.brand, e.id as "entityId", e.name as "entityName",
             app.has_role(l.id, '{admin}'::public.app_role[]) as "isAdmin",
             coalesce((select array_agg(ur.role::text) from user_role ur
                       where ur.location_id = l.id and ur.user_id = (select auth.uid())), '{}') as roles,
@@ -182,13 +184,15 @@ export type SiteSettings = {
   priceJumpPct: number | null;
   /** Day of the weekly full count: 0 = Sunday ... 6 = Saturday. Empty means none. */
   weeklyCountDay: number | null;
+  /** Which brand's colors the location wears. */
+  brand: "bun" | "bao";
 };
 
 export async function getSiteSettings(q: Queryable, locationId: string): Promise<SiteSettings | null> {
   const res = await q.query(
     `select order_approval::text as "orderApproval", invoice_posting::text as "invoicePosting",
             invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct",
-            weekly_count_dow::int as "weeklyCountDay"
+            weekly_count_dow::int as "weeklyCountDay", brand
      from location where id = $1`,
     [locationId],
   );
@@ -199,8 +203,8 @@ export async function getSiteSettings(q: Queryable, locationId: string): Promise
 export async function saveSiteSettings(q: Queryable, locationId: string, s: SiteSettings): Promise<boolean> {
   const res = await q.query(
     `update location set order_approval = $2::public.order_approval_mode, invoice_posting = $3::public.invoice_posting_mode,
-            invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6 where id = $1 returning id`,
-    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay],
+            invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6, brand = $7 where id = $1 returning id`,
+    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun"],
   );
   return res.rows.length > 0;
 }

@@ -27,7 +27,7 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
   const many = sites.length > 1;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+    <header className="sticky top-0 z-30 bg-brand text-brand-ink shadow-sm">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 lg:px-6">
         <Link href={`/sites/${site.id}`} aria-label="Home" className="lg:mr-2">
           <Mark className="h-8 w-8" />
@@ -38,18 +38,18 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-haspopup="menu"
-            className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10"
+            className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-white/15"
           >
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Location</span>
+              <span className="text-[11px] font-medium uppercase tracking-wide opacity-75">Urbantory</span>
               <span className="truncate text-base font-semibold">{site.name}</span>
             </span>
-            <Icon name="chevron" className={`h-4 w-4 text-muted transition ${open ? "rotate-180" : ""}`} />
+            <Icon name="chevron" className={`h-4 w-4 opacity-75 transition ${open ? "rotate-180" : ""}`} />
           </button>
           {open ? (
             <>
               <button type="button" aria-label="Close" className="fixed inset-0 z-30 cursor-default" onClick={() => setOpen(false)} />
-              <div role="menu" className="absolute left-0 top-full z-40 mt-2 flex max-h-[70vh] w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
+              <div role="menu" className="absolute left-0 top-full z-40 mt-2 flex text-foreground max-h-[70vh] w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-xl">
                 <span className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted">{many ? "Switch location" : "Your location"}</span>
                 {sites.map((s) => (
                   <Link
@@ -61,7 +61,7 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
                   >
                     <Icon name="pin" className="h-5 w-5 text-muted" />
                     <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                    {s.id === site.id ? <Icon name="check" className="h-5 w-5 text-brand" /> : null}
+                    {s.id === site.id ? <Icon name="check" className="h-5 w-5 text-brand-text" /> : null}
                   </Link>
                 ))}
                 <div className="my-1 border-t border-line" />
@@ -81,10 +81,10 @@ export function TopBar({ site, sites, alerts, alertsHref }: { site: NavSite; sit
             </>
           ) : null}
         </div>
-        <Link href={alertsHref} aria-label={`Alerts${alerts ? `, ${alerts} open` : ""}`} className="relative rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/10">
+        <Link href={alertsHref} aria-label={`Alerts${alerts ? `, ${alerts} open` : ""}`} className="relative rounded-lg p-2 hover:bg-white/15">
           <Icon name="alerts" className="h-6 w-6" />
           {alerts > 0 ? (
-            <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-5 text-white">{alerts > 99 ? "99+" : alerts}</span>
+            <span className="absolute right-0 top-0 min-w-5 rounded-full bg-white px-1 text-center text-[11px] font-bold leading-5 text-black ring-2 ring-brand">{alerts > 99 ? "99+" : alerts}</span>
           ) : null}
         </Link>
       </div>
@@ -108,7 +108,7 @@ export function SideNav({ base, links }: { base: string; links: NavLink[] }) {
                 key={l.href}
                 href={l.href}
                 aria-current={active(l.href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active(l.href) ? "bg-brand-soft font-semibold text-brand" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${active(l.href) ? "bg-brand-soft font-semibold text-brand-text" : "hover:bg-black/5 dark:hover:bg-white/10"}`}
               >
                 <Icon name={l.icon} />
                 <span className="flex-1">{l.label}</span>
@@ -153,7 +153,7 @@ export function BottomTabs({ base, links, tabs }: { base: string; links: NavLink
                         key={l.href}
                         href={l.href}
                         onClick={() => setOpen(false)}
-                        className={`relative flex flex-col items-center gap-1.5 rounded-2xl border border-line px-2 py-3 text-center text-xs font-medium ${active(l.href) ? "bg-brand-soft text-brand" : ""}`}
+                        className={`relative flex flex-col items-center gap-1.5 rounded-2xl border border-line px-2 py-3 text-center text-xs font-medium ${active(l.href) ? "bg-brand-soft text-brand-text" : ""}`}
                       >
                         <Icon name={l.icon} className="h-6 w-6" />
                         {l.label}
@@ -168,13 +168,13 @@ export function BottomTabs({ base, links, tabs }: { base: string; links: NavLink
       ) : null}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {main.map((l) => (
-          <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined} className={`${tab} ${active(l.href) ? "text-brand" : "text-muted"}`}>
+          <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined} className={`${tab} ${active(l.href) ? "text-brand-text" : "text-muted"}`}>
             <Icon name={l.icon} className="h-6 w-6" />
             {l.label}
           </Link>
         ))}
         {rest.length > 0 ? (
-          <button type="button" onClick={() => setOpen(true)} aria-expanded={open} className={`${tab} ${rest.some((l) => active(l.href)) ? "text-brand" : "text-muted"}`}>
+          <button type="button" onClick={() => setOpen(true)} aria-expanded={open} className={`${tab} ${rest.some((l) => active(l.href)) ? "text-brand-text" : "text-muted"}`}>
             <Icon name="more" className="h-6 w-6" />
             More
           </button>

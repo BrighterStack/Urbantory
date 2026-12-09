@@ -88,6 +88,19 @@ export function isSameOrigin(headers: Headers): boolean {
   }
 }
 
+/**
+ * This app's own public address (https://host), worked out from the request. Null if the host
+ * looks wrong. BUN OS only ever sends people back to addresses on its allow-list, so a forged
+ * host cannot redirect a sign-in elsewhere.
+ */
+export function publicOrigin(request: { headers: Headers; url: string }): string | null {
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim().toLowerCase();
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;
+  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  const proto = forwarded === "http" || forwarded === "https" ? forwarded : new URL(request.url).protocol.replace(":", "");
+  return `${proto}://${host}`;
+}
+
 export function clientIp(headers: Headers): string {
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || headers.get("x-real-ip")?.trim() || "unknown";

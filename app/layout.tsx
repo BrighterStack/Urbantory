@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Inventory & Purchasing",
+  title: "Urbantory",
   description: "Urban Group inventory and purchasing",
 };
 

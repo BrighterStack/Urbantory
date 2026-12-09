@@ -1,6 +1,6 @@
 # CLAUDE.md — Urban Group Inventory & Purchasing (MarketMan replacement)
 
-Working title only; the product name is not chosen yet. Do not brand anything "UrbanMan" or anything echoing MarketMan.
+The product is named **Urbantory** (chosen 2026-12-09). Do not brand anything "UrbanMan" or anything echoing MarketMan.
 
 ## What this is
 
@@ -132,7 +132,6 @@ Later: variance (actual vs. recipes), menu profit, waste/prep logging, accountin
 - Do drivers wait during receiving? Scale and thermometer at the back door?
 - Who at Bun builds the first 20 recipes.
 - Thresholds: price-jump %, count-gap size.
-- Product name.
 
 ## Working rules
 

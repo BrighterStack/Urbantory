@@ -132,3 +132,9 @@ Not built yet:
 - **Look:** one set of colors in `app/globals.css` (warm background, white cards, green accent, dark mode follows the phone). Shared pieces live in `components/ui.tsx`, `components/nav.tsx` and `components/icons.tsx`; screens should use those, not one-off styles.
 - **Navigation:** phones get a bottom tab bar (Home + the person's first three daily jobs, and "More" for the rest); wide screens get a side menu grouped Daily / Money / Catalog / Site. The bell shows open alerts.
 - **Locations:** the top bar always shows which location you are in. Tapping it switches location and keeps you on the same screen (Orders stays Orders). People with one location go straight into it; people with several land on "All locations", grouped by legal entity, with today's numbers and a "needs attention" flag per location. Everyone still only sees locations they have a role at; the database decides.
+
+## 2026-12-09 — Name, brand colors, Google sign-in
+
+- **Name:** the app is called Urbantory.
+- **Colors:** the two restaurant brands, taken from the BaoTimer project: Bun is black #0A0A0A and yellow #FFD100; Bao is cream #FEFAF3 and red #E43D2F. The page is cream with black ink. Each location has a brand (Manage → Brand colors) and its top bar, buttons and highlights wear that brand, so it is obvious which location you are in. Existing locations default to Bun.
+- **Google sign-in:** "Continue with Google" on the sign-in page. It goes through BUN OS (same accounts, same publishable key only; this app never sees a Google password). BUN OS must have this app's `/api/auth/callback` address on its redirect allow-list. BUN OS currently lets anyone with a Google account create an account there; such a person still sees nothing here until an admin gives them a role.

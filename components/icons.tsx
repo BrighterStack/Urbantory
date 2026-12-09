@@ -34,11 +34,12 @@ export function Icon({ name, className = "h-5 w-5" }: { name: IconName; classNam
   );
 }
 
-/** The app's mark: a simple crate. No product name yet, so no wordmark. */
+/** Urbantory's mark: a crate in Bun's black and yellow, with a dot of Bao's red. */
 export function Mark({ className = "h-9 w-9" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center justify-center rounded-xl bg-brand text-brand-ink ${className}`}>
+    <span className={`relative inline-flex items-center justify-center rounded-xl bg-[#0a0a0a] text-bun ${className}`}>
       <Icon name="items" className="h-[60%] w-[60%]" />
+      <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-bao" />
     </span>
   );
 }

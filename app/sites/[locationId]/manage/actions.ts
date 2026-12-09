@@ -101,7 +101,7 @@ export async function saveSettingsAction(formData: FormData) {
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun" }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));

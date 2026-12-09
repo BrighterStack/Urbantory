@@ -28,12 +28,12 @@ async function LoginContent({ searchParams }: Pick<PageProps<"/login">, "searchP
         <div className="flex flex-col items-start gap-3">
           <Mark className="h-12 w-12" />
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold tracking-tight">Inventory &amp; Purchasing</h1>
-            <p className="text-sm text-muted">Sign in with your BUN OS account.</p>
+            <h1 className="text-2xl font-bold tracking-tight">Urbantory</h1>
+            <p className="text-sm text-muted">Inventory and purchasing. Sign in with your BUN OS account.</p>
           </div>
         </div>
         {readBunosAuthConfig() ? (
-          <LoginForm next={next} />
+          <LoginForm next={next} googleFailed={params.error === "google"} />
         ) : (
           <p role="alert" className="text-sm text-muted">
             Sign-in is not set up yet.

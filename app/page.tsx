@@ -27,7 +27,7 @@ export default function Home() {
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "warn" | "bad" | "good" }) {
-  const color = tone === "bad" ? "text-red-600 dark:text-red-400" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : tone === "good" ? "text-brand" : "";
+  const color = tone === "bad" ? "text-red-600 dark:text-red-400" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : tone === "good" ? "text-brand-text" : "";
   return (
     <span className="flex flex-col">
       <span className={`text-lg font-bold leading-tight ${color}`}>{value}</span>
@@ -51,7 +51,7 @@ async function HomeContent() {
         <div className="mx-auto flex h-14 w-full max-w-4xl items-center gap-3 px-4">
           <Mark className="h-8 w-8" />
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="font-semibold">Inventory &amp; Purchasing</span>
+            <span className="font-semibold">Urbantory</span>
             <span className="truncate text-xs text-muted">{user.email ?? "Signed in"}</span>
           </span>
           <form action="/api/auth/logout" method="post">
@@ -88,9 +88,9 @@ async function HomeContent() {
                     .filter((s) => s.entityName === entity)
                     .map((s) => (
                       <li key={s.locationId}>
-                        <Link href={`/sites/${s.locationId}`} className="flex h-full flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm transition hover:border-brand hover:shadow-md">
+                        <Link href={`/sites/${s.locationId}`} data-scheme={s.brand} className="flex h-full flex-col gap-4 rounded-2xl border-t-4 !border-t-brand border border-line bg-surface p-4 shadow-sm transition hover:border-brand hover:shadow-md">
                           <span className="flex items-start gap-3">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-ink">
                               <Icon name="pin" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
@@ -100,7 +100,7 @@ async function HomeContent() {
                             {needs(s) > 0 ? (
                               <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Needs attention</span>
                             ) : (
-                              <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">All clear</span>
+                              <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-text">All clear</span>
                             )}
                           </span>
                           <span className="grid grid-cols-4 gap-2 border-t border-line pt-3">

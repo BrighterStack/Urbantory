@@ -131,6 +131,14 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
               <form action={saveSettingsAction} className={`${cardClass} flex flex-col gap-3`}>
                 <input type="hidden" name="locationId" value={site.locationId} />
                 <label className="flex flex-col gap-1 text-sm font-medium">
+                  Brand colors
+                  <select name="brand" defaultValue={settings.brand} className={inputClass}>
+                    <option value="bun">Bun: black and yellow</option>
+                    <option value="bao">Bao: cream and red</option>
+                  </select>
+                  <span className="text-xs font-normal text-muted">This location&apos;s screens wear these colors, so it is clear which location you are in.</span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
                   Orders
                   <select name="orderApproval" defaultValue={settings.orderApproval} className={inputClass}>
                     <option value="none">Buyers send orders themselves</option>

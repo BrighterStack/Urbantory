@@ -144,3 +144,18 @@ describe("local try-out sign-in", () => {
     expect(localTestUserId({ NODE_ENV: "development", LOCAL_TEST_USER_ID: "admin", DATABASE_URL: local })).toBeNull();
   });
 });
+
+import { publicOrigin } from "./rules";
+
+describe("this app's public address", () => {
+  const req = (headers: Record<string, string>) => ({ headers: new Headers(headers), url: "http://internal:8080/api/auth/google" });
+  it("uses the forwarded host and https behind the host's proxy", () => {
+    expect(publicOrigin(req({ "x-forwarded-host": "app.example.com", "x-forwarded-proto": "https", host: "internal:8080" }))).toBe("https://app.example.com");
+    expect(publicOrigin(req({ host: "localhost:3100" }))).toBe("http://localhost:3100");
+  });
+  it("refuses a host that is not a plain host name", () => {
+    expect(publicOrigin(req({ host: "evil.com/path" }))).toBeNull();
+    expect(publicOrigin(req({ host: "a@b.com" }))).toBeNull();
+    expect(publicOrigin(req({}))).toBeNull();
+  });
+});

@@ -82,7 +82,7 @@ export function SiteShell({
   const tabs = [base, ...links.filter((l) => l.group === "Daily" || l.group === "Money").slice(0, 3).map((l) => l.href)];
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div data-scheme={site.brand} className="flex flex-1 flex-col">
       <TopBar site={{ id: site.locationId, name: site.name }} sites={site.sites} alerts={site.openAlerts} alertsHref={`${base}/alerts`} />
       <div className="mx-auto flex w-full max-w-6xl flex-1">
         <SideNav base={base} links={links} />
