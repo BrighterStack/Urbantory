@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   closeMonth,
+  getReceipt,
+  getReceiptPhoto,
+  submitReceipt,
   createOrder,
   getOrder,
   markOrderSent,
@@ -111,5 +114,40 @@ describe("invoice alerts tidy themselves", () => {
     expect((await mine()).map((a) => a.payload.reason)).toEqual(["Add the invoice lines."]);
     await conn.query(`update invoice set status = 'rejected' where id = $1`, [id]);
     expect(await mine()).toHaveLength(0);
+  });
+});
+
+describe("photos at the door", () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+  it("keeps the problem photo with its line and the paperwork photo with the delivery", async () => {
+    const receive = (photos: { lineKey: string | null; contentType: string; bytes: Buffer }[]) =>
+      as(ids.buyerA, (q) =>
+        submitReceipt(q, ids.siteA, {
+          supplierId: ids.supplierA,
+          userId: ids.buyerA,
+          receiverName: "Sam",
+          lines: [{ supplierItemId: supplierItem, qtyReceived: 2, problem: "damaged", note: "crushed box" }],
+          photos,
+        }),
+      );
+    await expect(receive([{ lineKey: null, contentType: "image/jpeg", bytes: Buffer.from("<html>not a photo</html>") }])).rejects.toThrow(/JPG or PNG/);
+    await expect(receive([{ lineKey: null, contentType: "text/html", bytes: jpeg }])).rejects.toThrow(/JPG or PNG/);
+
+    const id = await receive([
+      { lineKey: supplierItem, contentType: "image/jpeg", bytes: jpeg },
+      { lineKey: null, contentType: "image/jpeg", bytes: jpeg },
+    ]);
+    const r = (await as(ids.counterA, (q) => getReceipt(q, ids.siteA, id)))!;
+    expect(r.paperworkPhotoIds).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ problem: "damaged", note: "crushed box", qtyReceived: 2 });
+    expect(r.lines[0].photoIds).toHaveLength(1);
+
+    const photo = (await as(ids.counterA, (q) => getReceiptPhoto(q, ids.siteA, r.lines[0].photoIds[0])))!;
+    expect(photo.bytes.equals(jpeg)).toBe(true);
+    // Someone from another site cannot see it, and nobody can alter or remove it.
+    expect(await as(ids.buyerB, (q) => getReceiptPhoto(q, ids.siteA, r.lines[0].photoIds[0]))).toBeNull();
+    await expect(as(ids.managerA, (q) => q.query(`delete from receipt_photo where id = $1`, [r.paperworkPhotoIds[0]]))).rejects.toThrow(/permission denied/);
+    await expect(as(ids.managerA, (q) => q.query(`update receipt_photo set bytes = ''`))).rejects.toThrow(/permission denied/);
   });
 });

@@ -95,3 +95,8 @@ Not built yet:
 - **Count check:** expected = last count + received since. Usage does not exist until recipes are tied to sales, so only a count ABOVE expected (over 10% and at least one unit) raises an alert. Checked only for items kept in one area and not sold by weight. It flags and continues; a forced recount on the phone is not built.
 - **Month-end:** a manager signs off on the Count screen once every area has been counted that day; those counts become the locked month-end count.
 - Food cost % now leaves out amounts credited back. "Invoice needs fixing" alerts close by themselves once the invoice is fixed.
+
+## 2026-12-09 — Photos at the door, count sheets with no signal
+
+- **Door photos:** the receiving form takes a photo of the driver's paperwork and one per problem line. The phone shrinks each photo (longest side 1600px) before sending. Photos are kept in the database for now (they move to Supabase Storage on the switch), can be seen by people at that site only, and cannot be changed or deleted. A photo is asked for but not forced, so a broken camera never blocks a delivery (the spec says "each with a photo"; revisit with Izzy).
+- **Count sheets with no signal:** opening the Count screen stores every count sheet on the phone. A sheet then opens, takes a count and holds it with no connection at all; it sends when signal returns. Only the count screens and the app's own script files are stored, and they are wiped on the sign-in page. Tested on the production build with the server switched off.

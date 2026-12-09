@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     ];
   },
   cacheComponents: true,
+  // Door photos travel with the receiving form. They are shrunk on the phone first; this is the ceiling.
+  experimental: { serverActions: { bodySizeLimit: "30mb" } },
   partialPrefetching: true,
   turbopack: {
     rules: {

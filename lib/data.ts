@@ -910,6 +910,20 @@ export function getSupplierReceiveSheet(q: Queryable, locationId: string, suppli
   );
 }
 
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
+export const MAX_PHOTOS = 12;
+/** A photo taken at the door. lineKey is the line it shows (order line id, or supplier item id); null is the driver's paperwork. */
+export type ReceiptPhotoInput = { lineKey: string | null; contentType: string; bytes: Buffer };
+
+/** True when the bytes really are the kind of picture they claim to be. */
+export function isPhoto(bytes: Buffer, contentType: string): boolean {
+  if (contentType === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8;
+  if (contentType === "image/png") return bytes.subarray(1, 4).toString("latin1") === "PNG";
+  if (contentType === "image/webp") return bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP";
+  return false;
+}
+
 export type ReceiveLineInput = {
   supplierItemId: string;
   orderLineId?: string | null;
@@ -927,11 +941,24 @@ export type ReceiveLineInput = {
 export async function submitReceipt(
   q: Queryable,
   locationId: string,
-  input: { supplierId: string; orderId?: string | null; userId: string; receiverName: string; lines: ReceiveLineInput[] },
+  input: {
+    supplierId: string;
+    orderId?: string | null;
+    userId: string;
+    receiverName: string;
+    lines: ReceiveLineInput[];
+    photos?: ReceiptPhotoInput[];
+  },
 ): Promise<string> {
   const receiverName = input.receiverName.trim();
   if (!receiverName) throw new UserError("Enter the name of the person receiving the delivery.");
   if (!isUuid(input.supplierId)) throw new UserError("Supplier not found.");
+  const photos = input.photos ?? [];
+  if (photos.length > MAX_PHOTOS) throw new UserError(`That is too many photos (${MAX_PHOTOS} at most).`);
+  for (const p of photos) {
+    if (p.bytes.length > MAX_PHOTO_BYTES) throw new UserError("A photo is too big. Take it again at a lower quality.");
+    if (!isPhoto(p.bytes, p.contentType)) throw new UserError("Photos must be JPG or PNG pictures.");
+  }
 
   let expected: ReceiveSheetLine[];
   if (input.orderId) {
@@ -994,12 +1021,14 @@ export async function submitReceipt(
       [locationId, input.supplierId, input.orderId || null, input.userId, receiverName],
     )
   )[0];
+  const lineIds = new Map<string, string>();
   for (const line of toSave) {
-    await q.query(
+    const saved = await rows<{ id: string }>(
+      q,
       `insert into receipt_line (location_id, receipt_id, supplier_item_id, purchase_order_line_id, qty_ordered, qty_received,
                                  actual_weight_lb, temperature_f, problem, note, unit_price)
        select $1, $2, si.id, $4, $5, $6, $7, $8, $9::public.receipt_problem, $10, si.last_price
-       from supplier_item si where si.id = $3 and si.location_id = $1`,
+       from supplier_item si where si.id = $3 and si.location_id = $1 returning id`,
       [
         locationId,
         receipt.id,
@@ -1013,6 +1042,15 @@ export async function submitReceipt(
         line.note ?? null,
       ],
     );
+    if (saved[0]) lineIds.set(keyOf(line), saved[0].id);
+  }
+  for (const p of photos) {
+    const lineId = p.lineKey ? lineIds.get(p.lineKey) : null;
+    if (p.lineKey && !lineId) continue; // a photo for a line that was not recorded
+    await q.query(
+      `insert into receipt_photo (location_id, receipt_id, receipt_line_id, content_type, bytes) values ($1, $2, $3, $4, $5)`,
+      [locationId, receipt.id, lineId ?? null, p.contentType, p.bytes],
+    );
   }
   await q.query(`update receipt set status = 'submitted', received_at = now() where id = $1`, [receipt.id]);
   return receipt.id;
@@ -1025,6 +1063,7 @@ export type ReceiptRow = {
   receiverName: string | null;
   lineCount: number;
   problemCount: number;
+  photoCount: number;
 };
 
 export function listReceipts(q: Queryable, locationId: string): Promise<ReceiptRow[]> {
@@ -1034,12 +1073,73 @@ export function listReceipts(q: Queryable, locationId: string): Promise<ReceiptR
             to_char(r.received_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "receivedAt",
             r.receiver_name as "receiverName",
             (select count(*)::int from receipt_line rl where rl.receipt_id = r.id) as "lineCount",
-            (select count(*)::int from receipt_line rl where rl.receipt_id = r.id and rl.problem is not null) as "problemCount"
+            (select count(*)::int from receipt_line rl where rl.receipt_id = r.id and rl.problem is not null) as "problemCount",
+            (select count(*)::int from receipt_photo p where p.receipt_id = r.id) as "photoCount"
      from receipt r join supplier sp on sp.id = r.supplier_id join location l on l.id = r.location_id
      where r.location_id = $1 and r.status = 'submitted'
      order by r.received_at desc limit 30`,
     [locationId],
   );
+}
+
+export type ReceiptDetail = {
+  id: string;
+  supplierName: string;
+  receivedAt: string;
+  receiverName: string | null;
+  paperworkPhotoIds: string[];
+  lines: {
+    id: string;
+    itemName: string;
+    description: string;
+    qtyOrdered: number | null;
+    qtyReceived: number;
+    weightLb: number | null;
+    temperatureF: number | null;
+    problem: Problem | null;
+    note: string | null;
+    photoIds: string[];
+  }[];
+};
+
+/** One received delivery: what came in, any problems, and the photos taken at the door. */
+export async function getReceipt(q: Queryable, locationId: string, receiptId: string): Promise<ReceiptDetail | null> {
+  if (!isUuid(receiptId)) return null;
+  const head = (
+    await rows<Omit<ReceiptDetail, "lines">>(
+      q,
+      `select r.id, sp.name as "supplierName",
+              to_char(r.received_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "receivedAt", r.receiver_name as "receiverName",
+              coalesce((select json_agg(p.id order by p.created_at) from receipt_photo p
+                         where p.receipt_id = r.id and p.receipt_line_id is null), '[]'::json) as "paperworkPhotoIds"
+       from receipt r join supplier sp on sp.id = r.supplier_id join location l on l.id = r.location_id
+       where r.location_id = $1 and r.id = $2 and r.status = 'submitted'`,
+      [locationId, receiptId],
+    )
+  )[0];
+  if (!head) return null;
+  const lines = await rows<ReceiptDetail["lines"][number]>(
+    q,
+    `select rl.id, i.name as "itemName", si.description, rl.qty_ordered::float8 as "qtyOrdered", rl.qty_received::float8 as "qtyReceived",
+            rl.actual_weight_lb::float8 as "weightLb", rl.temperature_f::float8 as "temperatureF", rl.problem::text as problem, rl.note,
+            coalesce((select json_agg(p.id order by p.created_at) from receipt_photo p where p.receipt_line_id = rl.id), '[]'::json) as "photoIds"
+     from receipt_line rl join supplier_item si on si.id = rl.supplier_item_id join item i on i.id = si.item_id
+     where rl.receipt_id = $1 order by i.name`,
+    [receiptId],
+  );
+  return { ...head, lines };
+}
+
+export async function getReceiptPhoto(q: Queryable, locationId: string, photoId: string): Promise<{ contentType: string; bytes: Buffer } | null> {
+  if (!isUuid(photoId)) return null;
+  const p = (
+    await rows<{ contentType: string; bytes: Buffer | Uint8Array }>(
+      q,
+      `select content_type as "contentType", bytes from receipt_photo where location_id = $1 and id = $2`,
+      [locationId, photoId],
+    )
+  )[0];
+  return p ? { contentType: p.contentType, bytes: Buffer.from(p.bytes) } : null;
 }
 
 // ---------------------------------------------------------------------------

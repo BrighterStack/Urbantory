@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { WaitingCounts } from "@/components/count-form";
+import { KeepCountsOffline } from "@/components/offline-counts";
 import { Empty, SiteShell, cardClass, secondaryButtonClass, sitePage } from "@/components/ui";
 import { listAreas } from "@/lib/data";
 import { can } from "@/lib/db";
@@ -15,6 +16,9 @@ export default sitePage(async function CountPage({ params, searchParams }: PageP
   return (
     <SiteShell site={site} title="Count" query={await searchParams}>
       <WaitingCounts />
+      {canCount ? (
+        <KeepCountsOffline pages={areas.filter((a) => a.itemCount > 0).map((a) => `/sites/${site.locationId}/count/${a.id}`)} />
+      ) : null}
       {!canCount ? <p className="text-sm opacity-70">Only a counter, manager or admin can record counts.</p> : null}
       {areas.length === 0 ? <Empty>No storage areas yet. Add them under Areas, then place items in them.</Empty> : null}
       <ul className="flex flex-col gap-2">

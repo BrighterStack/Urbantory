@@ -74,12 +74,14 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
         {data.recent.length === 0 ? <Empty>No deliveries received yet.</Empty> : null}
         <ul className="flex flex-col gap-2">
           {data.recent.map((r) => (
-            <li key={r.id} className={`${cardClass} flex items-center justify-between gap-3`}>
+            <li key={r.id}>
+              <Link href={`/sites/${site.locationId}/receive/${r.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10`}>
               <span className="flex flex-col">
                 <span className="font-medium">{r.supplierName}</span>
                 <span className="text-sm opacity-70">
                   {r.receivedAt}
                   {r.receiverName ? ` · ${r.receiverName}` : ""} · {r.lineCount} line{r.lineCount === 1 ? "" : "s"}
+                  {r.photoCount > 0 ? ` · ${r.photoCount} photo${r.photoCount === 1 ? "" : "s"}` : ""}
                 </span>
               </span>
               {r.problemCount > 0 ? (
@@ -87,6 +89,7 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
                   {r.problemCount} problem{r.problemCount === 1 ? "" : "s"}
                 </span>
               ) : null}
+              </Link>
             </li>
           ))}
         </ul>

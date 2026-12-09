@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { readBunosAuthConfig, safeNextPath } from "@/lib/auth/rules";
 import { getCurrentUser } from "@/lib/auth/session";
+import { ForgetOfflineCounts } from "@/components/offline-counts";
 import { LoginForm } from "./login-form";
 
 // Who is signed in is different for every request, so the page body loads inside Suspense.
@@ -21,6 +22,7 @@ async function LoginContent({ searchParams }: Pick<PageProps<"/login">, "searchP
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 p-6">
+      <ForgetOfflineCounts />
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold">Inventory &amp; Purchasing</h1>
         <p className="text-sm opacity-70">Sign in with your BUN OS account.</p>

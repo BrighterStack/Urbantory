@@ -77,7 +77,10 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
       return;
     }
     const note = stillWaiting ? "No signal. The count is saved on this phone and will send by itself when you are back online." : "Count saved.";
-    router.push(`/sites/${locationId}/count?ok=${encodeURIComponent(note)}`);
+    // With no signal, go straight to the stored copy of the count list.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full page load is what reaches the stored copy
+    if (stillWaiting && !navigator.onLine) window.location.assign(`/sites/${locationId}/count`);
+    else router.push(`/sites/${locationId}/count?ok=${encodeURIComponent(note)}`);
   }
 
   return (

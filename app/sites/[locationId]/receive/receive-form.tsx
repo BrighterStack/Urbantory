@@ -1,4 +1,5 @@
 import { Field, buttonClass, cardClass, inputClass, qty, smallInputClass } from "@/components/ui";
+import { PhotoInput } from "@/components/photo-input";
 import type { ReceiveSheetLine } from "@/lib/data";
 import { submitReceiptAction } from "./actions";
 
@@ -92,10 +93,14 @@ export function ReceiveForm({
                 Note (if there is a problem)
                 <input name={`note|${key}`} maxLength={200} className={smallInputClass} />
               </label>
+              <PhotoInput name={`photo|${key}`} label="Photo of the problem" />
             </li>
           );
         })}
       </ul>
+      <div className={cardClass}>
+        <PhotoInput name="paperwork" label="Photo of the driver's paperwork" />
+      </div>
       <Field label="Received by">
         <input name="receiverName" required maxLength={80} defaultValue={defaultReceiver} className={inputClass} />
       </Field>
