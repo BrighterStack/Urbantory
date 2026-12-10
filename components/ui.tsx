@@ -97,10 +97,10 @@ export function SiteShell({
     <div data-scheme={site.brand} className="flex flex-1 flex-col">
       <TopBar site={{ id: site.locationId, name: site.name }} sites={site.sites} alerts={site.openAlerts} alertsHref={`${base}/alerts`} demo={site.isDemo} />
       {site.isDemo ? <DemoBanner /> : null}
-      <div className="mx-auto flex w-full max-w-6xl flex-1">
+      <div className="flex w-full flex-1">
         <SideNav base={base} links={links} />
-        <main className="flex min-w-0 flex-1 flex-col px-3 pb-28 pt-4 lg:px-10 lg:pb-12 lg:pt-6">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        <main className="flex min-w-0 flex-1 flex-col px-3 pb-28 pt-4 md:px-6 md:pb-12 md:pt-6 xl:px-10">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 md:mx-0 xl:max-w-4xl 2xl:max-w-5xl">
             <header className="flex flex-col gap-1">
               {back ? (
                 <Link href={back.href} className="inline-flex items-center gap-1 self-start text-sm font-medium text-muted hover:text-foreground">

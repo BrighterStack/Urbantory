@@ -270,3 +270,8 @@ Not built yet:
 - The top of a supplier's page shows the next order day and cutoff, when that order would arrive and the delivery after it, the last order, and (for buyers and up) what they billed in the last 30 days and credits they still owe. Counters see how many items need ordering instead of money.
 - Below that: their recent orders, then each product with when it was last ordered, how many packs, and what is on hand.
 - Delivery days are still worked out from order days + days until delivery; there is no separate list of delivery days to keep in step.
+
+## 2026-12-10 — The menu sits on the left edge; layout follows the screen
+
+- On tablets and computers the menu is pinned to the far left of the window (it used to sit inside a centered column, so on a wide screen it floated in from the edge). It now shows from tablet width up; phones keep the bottom tab bar.
+- The page content starts next to the menu and gets wider on bigger screens instead of staying a narrow centered column.

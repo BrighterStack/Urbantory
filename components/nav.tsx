@@ -28,8 +28,8 @@ export function TopBar({ site, sites, alerts, alertsHref, demo }: { site: NavSit
 
   return (
     <header className="sticky top-0 z-30 bg-brand text-brand-ink shadow-sm">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-3 lg:px-6">
-        <Link href={`/sites/${site.id}`} aria-label="Home" className="lg:mr-2">
+      <div className="flex h-14 w-full items-center gap-2 px-3 md:px-4">
+        <Link href={`/sites/${site.id}`} aria-label="Home" className="md:mr-2">
           <Mark className="h-8 w-8" />
         </Link>
         <div className="relative min-w-0 flex-1">
@@ -102,7 +102,7 @@ export function SideNav({ base, links }: { base: string; links: NavLink[] }) {
   const active = useActive(base);
   const groups = [...new Set(links.map((l) => l.group))];
   return (
-    <nav aria-label="Site" className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
+    <nav aria-label="Site" className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-52 shrink-0 bg-surface xl:w-60 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 md:flex">
       {groups.map((g) => (
         <div key={g} className="flex flex-col gap-0.5">
           {g ? <span className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{g}</span> : null}
@@ -138,7 +138,7 @@ export function BottomTabs({ base, links, tabs }: { base: string; links: NavLink
   return (
     <>
       {open ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className="fixed inset-0 z-40 md:hidden">
           <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
           <div className="absolute inset-x-0 bottom-0 flex max-h-[80vh] flex-col gap-4 overflow-y-auto rounded-t-3xl bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
             <div className="flex items-center justify-between">
@@ -171,7 +171,7 @@ export function BottomTabs({ base, links, tabs }: { base: string; links: NavLink
           </div>
         </div>
       ) : null}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {main.map((l) => (
           <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined} className={`${tab} ${active(l.href) ? "text-brand-text" : "text-muted"}`}>
             <Icon name={l.icon} className="h-6 w-6" />
