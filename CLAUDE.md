@@ -79,9 +79,8 @@ Code normalization matters: strip punctuation, case, leading zeros, and known su
 
 ### Counts
 - Count sheet per storage area in shelf order; mixed units (2 cases + 7 each).
-- Types: daily (per person's areas), weekly full, month-end (locked, manager sign-off).
+- Types: daily (per person's areas) and weekly full. No month-end lock or sign-off (dropped 2026-12-10).
 - Each count is checked against expected stock (last count + received − used; "used" only exists once recipes are in). A big gap asks for a recount of that item; still off → photo + note → manager's summary.
-- Locked counts are immutable; a correction is a new count.
 - Missed count → reminder to area owner, then manager.
 
 ### Recipes and food cost (phase 4)

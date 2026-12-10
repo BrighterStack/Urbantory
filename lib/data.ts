@@ -718,11 +718,6 @@ export async function submitCount(
   return { id: count.id, lines: lines.length };
 }
 
-/**
- * Month-end sign-off: today's counts become the locked month-end count. Every area that holds
- * items must have been counted today. The database only lets a manager or admin lock, and a
- * locked count can never be changed (a correction is a new count).
- */
 /** True when today (at the site) is its weekly full-count day. */
 export async function isWeeklyCountDay(q: Queryable, locationId: string): Promise<boolean> {
   const r = await rows<{ weekly: boolean }>(
@@ -731,28 +726,6 @@ export async function isWeeklyCountDay(q: Queryable, locationId: string): Promis
     [locationId],
   );
   return r[0]?.weekly ?? false;
-}
-
-export async function closeMonth(q: Queryable, locationId: string): Promise<number> {
-  const missing = await rows<{ name: string }>(
-    q,
-    `select a.name from storage_area a join location l on l.id = a.location_id
-     where a.location_id = $1 and a.active
-       and exists (select 1 from item_storage s join item i on i.id = s.item_id and i.active where s.storage_area_id = a.id)
-       and not exists (select 1 from stock_count c where c.storage_area_id = a.id and c.status in ('submitted', 'locked')
-                         and c.count_date = (now() at time zone l.timezone)::date)
-     order by a.sort_order, a.name`,
-    [locationId],
-  );
-  if (missing.length > 0) throw new UserError(`Count these areas today first: ${missing.map((m) => m.name).join(", ")}.`);
-  const locked = await q.query(
-    `update stock_count c set count_type = 'month_end', status = 'locked'
-     from location l where l.id = c.location_id and c.location_id = $1 and c.status = 'submitted'
-       and c.count_date = (now() at time zone l.timezone)::date returning c.id`,
-    [locationId],
-  );
-  if (locked.rows.length === 0) throw new UserError("Today's counts are already locked.");
-  return locked.rows.length;
 }
 
 // ---------------------------------------------------------------------------

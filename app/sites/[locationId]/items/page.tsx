@@ -1,6 +1,6 @@
 import { ListSearch } from "@/components/list-search";
 import Link from "next/link";
-import { Empty, SiteShell, buttonClass, cardClass, qty, secondaryButtonClass, sitePage } from "@/components/ui";
+import { Empty, SiteShell, buttonClass, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { COST_GROUPS, listItems } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
@@ -44,41 +44,46 @@ export default sitePage(async function ItemsPage({ params, searchParams }: PageP
       {items.length === 0 ? <Empty>{all.length === 0 ? "No items yet." : "No items match."}</Empty> : null}
 
       <ListSearch listId="item-list" count={items.length} placeholder="Search items" />
-      <ul id="item-list" className="rows">
-        {items.map((i) => {
-          const below = i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par;
-          return (
-            <li key={i.id}>
-              <Link
-                href={`${base}/${i.id}`}
-                className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10 ${i.active ? "" : "opacity-50"}`}
-              >
-                <span className="flex flex-col">
-                  <span className="font-medium">
-                    {i.name}
-                    {i.active ? "" : " (not in use)"}
-                  </span>
-                  <span className="text-sm capitalize opacity-70">
-                    {i.costGroup}
-                    {i.category ? ` · ${i.category}` : ""}
-                    {i.supplierCount === 0 ? " · no supplier yet" : ""}
-                    {i.reviewed ? "" : " · needs review"}
-                  </span>
-                </span>
-                <span className="text-right text-sm">
-                  <span className={`block font-semibold ${below ? "text-red-600 dark:text-red-400" : ""}`}>
-                    {i.counted || i.onHand > 0 ? `${qty(i.onHand)} ${i.baseUnit ?? ""}` : "not counted"}
-                  </span>
-                  <span className="block opacity-70">
-                    {i.par != null ? `par ${qty(i.par)}` : "no par"}
-                    {i.onOrder > 0 ? ` · ${qty(i.onOrder)} on order` : ""}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {items.length > 0 ? (
+        <div className="sheet-wrap">
+          <table className="sheet min-w-[40rem]">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Group</th>
+                <th>Category</th>
+                <th className="num">On hand</th>
+                <th className="num">Par</th>
+                <th className="num">On order</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="item-list">
+              {items.map((i) => {
+                const below = i.active && i.counted && i.par != null && i.onHand + i.onOrder < i.par;
+                const notes = [i.active ? "" : "not in use", i.supplierCount === 0 ? "no supplier" : "", i.reviewed ? "" : "needs review", below ? "below par" : ""].filter(Boolean);
+                return (
+                  <tr key={i.id} className={i.active ? "" : "off"}>
+                    <td className="text">
+                      <Link href={`${base}/${i.id}`} className="font-medium hover:underline">
+                        {i.name}
+                      </Link>
+                    </td>
+                    <td className="text capitalize">{i.costGroup}</td>
+                    <td className="text text-muted">{i.category ?? "—"}</td>
+                    <td className={`text num whitespace-nowrap font-semibold ${below ? "text-red-600 dark:text-red-400" : ""}`}>
+                      {i.counted || i.onHand > 0 ? `${qty(i.onHand)} ${i.baseUnit ?? ""}` : <span className="font-normal text-muted">not counted</span>}
+                    </td>
+                    <td className="text num">{i.par != null ? qty(i.par) : <span className="text-muted">—</span>}</td>
+                    <td className="text num">{i.onOrder > 0 ? qty(i.onOrder) : <span className="text-muted">—</span>}</td>
+                    <td className={`text whitespace-nowrap ${below ? "text-red-600 dark:text-red-400" : "text-muted"}`}>{notes.join(" · ")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </SiteShell>
   );
 });

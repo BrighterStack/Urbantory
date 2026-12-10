@@ -17,8 +17,9 @@ export function KeepTyped({ id }: { id: string }) {
     const key = `keep:${window.location.pathname}:${id}`;
     type El = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
     const fields = () =>
-      [...form.querySelectorAll<El>("input[name], select[name], textarea[name]")].filter(
-        (el) => !(el instanceof HTMLInputElement && ["hidden", "file", "password", "submit"].includes(el.type)),
+      // form.elements also holds fields that sit outside the form and point at it (table rows do this).
+      ([...form.elements] as El[]).filter(
+        (el) => Boolean(el.name) && !(el instanceof HTMLButtonElement) && !(el instanceof HTMLInputElement && ["hidden", "file", "password", "submit"].includes(el.type)),
       );
 
     try {
@@ -54,9 +55,11 @@ export function KeepTyped({ id }: { id: string }) {
     };
     form.addEventListener("input", save);
     form.addEventListener("change", save);
+    form.addEventListener("submit", save);
     return () => {
       form.removeEventListener("input", save);
       form.removeEventListener("change", save);
+      form.removeEventListener("submit", save);
     };
   }, [id]);
 

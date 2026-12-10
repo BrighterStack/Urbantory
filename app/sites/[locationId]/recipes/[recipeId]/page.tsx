@@ -52,70 +52,86 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
       {r ? (
         <section className="flex flex-col gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Ingredients</h2>
-          {r.lines.length === 0 ? <Empty>No ingredients yet.</Empty> : null}
-          <ul className={r.lines.length ? `${cardClass} flex flex-col divide-y divide-black/10 dark:divide-white/15` : ""}>
-            {r.lines.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                <span>
-                  <span className="font-medium">{l.name}</span>
-                  <span className="text-sm opacity-70">
-                    {" "}
-                    · {qty(l.qty)} {l.unit}
-                    {l.subRecipeId ? " (made in-house)" : ""}
-                  </span>
-                </span>
-                {canEdit ? (
-                  <form action={removeRecipeLineAction}>
-                    <input type="hidden" name="locationId" value={site.locationId} />
-                    <input type="hidden" name="recipeId" value={r.id} />
-                    <input type="hidden" name="lineId" value={l.id} />
-                    <button type="submit" className="text-sm text-red-700 underline dark:text-red-400">
-                      Remove
-                    </button>
-                  </form>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {canEdit ? (
-            <form action={addRecipeLineAction} className={`${cardClass} flex flex-col gap-3`}>
-              <input type="hidden" name="locationId" value={site.locationId} />
-              <input type="hidden" name="recipeId" value={r.id} />
-              <Field label="Add an ingredient">
-                <select name="source" required defaultValue="" className={inputClass}>
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {subs.length > 0 ? (
-                    <optgroup label="Made in-house">
-                      {subs.map((s) => (
-                        <option key={s.id} value={`recipe:${s.id}`}>
-                          {s.name} (per {s.yieldUnit ?? "unit"})
-                        </option>
-                      ))}
-                    </optgroup>
+          {r.lines.length === 0 && !canEdit ? <Empty>No ingredients yet.</Empty> : null}
+          {r.lines.length > 0 || canEdit ? (
+            <div className="sheet-wrap">
+              <table className="sheet min-w-[30rem]">
+                <thead>
+                  <tr>
+                    <th>Ingredient</th>
+                    <th className="num w-24">How much</th>
+                    <th className="w-24">Unit</th>
+                    <th>Kind</th>
+                    {canEdit ? <th className="w-24" /> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.lines.map((l) => (
+                    <tr key={l.id}>
+                      <td className="text font-medium">{l.name}</td>
+                      <td className="text num">{qty(l.qty)}</td>
+                      <td className="text">{l.unit}</td>
+                      <td className="text text-muted">{l.subRecipeId ? "Made in-house" : "Item"}</td>
+                      {canEdit ? (
+                        <td className="text">
+                          <form action={removeRecipeLineAction}>
+                            <input type="hidden" name="locationId" value={site.locationId} />
+                            <input type="hidden" name="recipeId" value={r.id} />
+                            <input type="hidden" name="lineId" value={l.id} />
+                            <button type="submit" className="text-red-700 underline dark:text-red-400">
+                              Remove
+                            </button>
+                          </form>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                  {canEdit ? (
+                    <tr className="new">
+                      <td>
+                        <select form="line-new" name="source" required defaultValue="" aria-label="Add an ingredient">
+                          <option value="" disabled>
+                            Add an ingredient…
+                          </option>
+                          {subs.length > 0 ? (
+                            <optgroup label="Made in-house">
+                              {subs.map((s) => (
+                                <option key={s.id} value={`recipe:${s.id}`}>
+                                  {s.name} (per {s.yieldUnit ?? "unit"})
+                                </option>
+                              ))}
+                            </optgroup>
+                          ) : null}
+                          <optgroup label="Items">
+                            {data.items.map((i) => (
+                              <option key={i.itemId} value={`item:${i.itemId}`}>
+                                {i.name} ({i.units.map((u) => u.unit).join(", ")})
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </td>
+                      <td className="num">
+                        <input form="line-new" name="qty" type="number" inputMode="decimal" min="0" step="any" required aria-label="How much" />
+                      </td>
+                      <td>
+                        <input form="line-new" name="unit" maxLength={20} placeholder="oz" aria-label="Unit" />
+                      </td>
+                      <td className="text text-xs text-muted">Unit: one of the item&apos;s units. Leave empty for in-house.</td>
+                      <td className="text">
+                        <form id="line-new" action={addRecipeLineAction}>
+                          <input type="hidden" name="locationId" value={site.locationId} />
+                          <input type="hidden" name="recipeId" value={r.id} />
+                          <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
+                            Add
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
                   ) : null}
-                  <optgroup label="Items">
-                    {data.items.map((i) => (
-                      <option key={i.itemId} value={`item:${i.itemId}`}>
-                        {i.name} ({i.units.map((u) => u.unit).join(", ")})
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </Field>
-              <div className="flex gap-2">
-                <Field label="How much">
-                  <input name="qty" type="number" inputMode="decimal" min="0" step="any" required className={inputClass} />
-                </Field>
-                <Field label="Unit" hint="One of the item's units. Not needed for in-house recipes.">
-                  <input name="unit" maxLength={20} placeholder="oz" className={inputClass} />
-                </Field>
-              </div>
-              <button type="submit" className={secondaryButtonClass}>
-                Add ingredient
-              </button>
-            </form>
+                </tbody>
+              </table>
+            </div>
           ) : null}
         </section>
       ) : null}

@@ -315,3 +315,8 @@ Not built yet:
 - Something taken off the Toast menu is kept and marked "off the menu", so recipe links survive. An empty answer from Toast changes nothing.
 - People cannot edit the stored Toast menu; only the server writes it.
 - Not built yet: daily sales from Toast (the sales figure is still typed in). That needs Toast's orders permission and its own check of how Toast reports net sales.
+
+## 2026-12-10 — Lists are tables; no month-end lock
+
+- Items, storage areas, credits, recipe ingredients, people and roles, and invoice lines are now tables with columns (the same "sheet" look as the item page), with an add row in the table instead of a separate form card. On a phone the table scrolls sideways.
+- Month-end sign-off and locking of counts was removed from the app at Jack's request. Counts are daily and weekly only. The database still understands a locked count (nothing was dropped), but no screen creates one.

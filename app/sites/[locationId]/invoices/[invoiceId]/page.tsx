@@ -118,10 +118,29 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Lines</h2>
-        {inv.lines.map((l) => (
-          <LineCard key={l.id} line={l} locked={locked} hidden={hidden} products={inv.products} units={inv.supplierId ? units : []} />
-        ))}
-        {!locked ? <LineCard line={null} locked={false} hidden={hidden} products={inv.products} units={[]} /> : null}
+        <div className="sheet-wrap">
+          <table className="sheet min-w-[54rem]">
+            <thead>
+              <tr>
+                <th className="w-24">Kind</th>
+                <th className="min-w-56">Description</th>
+                <th className="w-24">Code</th>
+                <th className="num w-16">Qty</th>
+                <th className="w-16">Unit</th>
+                <th className="num w-24">Unit price</th>
+                <th className="num w-24">Total</th>
+                <th className="w-48">Product in your catalog</th>
+                {!locked ? <th className="w-28" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {inv.lines.map((l) => (
+                <LineRows key={l.id} line={l} locked={locked} hidden={hidden} products={inv.products} units={inv.supplierId ? units : []} />
+              ))}
+              {!locked ? <LineRows line={null} locked={false} hidden={hidden} products={inv.products} units={[]} /> : null}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {inv.status === "ready" ? (
@@ -152,7 +171,8 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
   );
 });
 
-function LineCard({
+/** One invoice line as a table row, plus a second row underneath when something about it needs a look. */
+function LineRows({
   line: l,
   locked,
   hidden,
@@ -171,166 +191,167 @@ function LineCard({
   const suggested = (l?.suggestions ?? []).filter((s) => s.sameSupplier).map((s) => s.supplierItemId);
   const rank = (id: string) => (suggested.includes(id) ? suggested.indexOf(id) : suggested.length);
   const flag = l && (l.priceFlagged || l.threeWay === "billed_not_received" || l.threeWay === "billed_more_than_received");
-  const summary = l ? (
-    <div className="flex items-start justify-between gap-3">
-      <span className="flex min-w-0 flex-col">
-        <span className="font-medium">{l.description ?? "(no description)"}</span>
-        <span className="text-sm opacity-70">
-          {l.lineType !== "item" ? <span className="capitalize">{l.lineType}</span> : null}
-          {l.lineType === "item" ? (
-            <>
-              {l.code ? `${l.code} · ` : ""}
-              {qty(l.qty)} {l.unit ?? ""} × {money(l.unitPrice)}
-              {l.itemName ? ` · ${l.itemName}` : ""}
-              {l.convertedQty != null ? ` · = ${qty(l.convertedQty)} ${l.baseUnit ?? ""}` : ""}
-            </>
-          ) : null}
-        </span>
-        {problem ? <span className="text-sm font-semibold text-red-600 dark:text-red-400">{l.reviewReason}</span> : null}
-        {l.suggestions.length > 0 ? (
-          <span className="text-sm opacity-80">
-            Closest in your catalog: {l.suggestions.map((s) => s.label).join(" · ")}
-          </span>
-        ) : null}
-        {l.priceFlagged ? (
-          <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
-            Price {l.priceChangePct != null && l.priceChangePct > 0 ? "up" : "down"} {Math.abs(l.priceChangePct ?? 0)}% from last time
-          </span>
-        ) : null}
-        {l.threeWay && l.threeWay !== "ok" ? (
-          <span className={`text-sm ${flag && !l.priceFlagged ? "font-semibold text-amber-700 dark:text-amber-400" : "opacity-70"}`}>
-            {THREE_WAY_LABEL[l.threeWay] ?? l.threeWay}
-            {l.creditQty ? ` · credit for ${qty(l.creditQty)}` : ""}
-          </span>
-        ) : null}
-      </span>
-      <span className="shrink-0 font-semibold">{money(l.lineTotal)}</span>
-    </div>
-  ) : (
-    <span className="font-medium">Add a line</span>
-  );
-  if (locked) return <div className={cardClass}>{summary}</div>;
+  const form = l ? `line-${l.id}` : "line-new";
+  const canAddProduct = !locked && l && l.lineType === "item" && !l.supplierItemId && units.length > 0;
+  const warn = "font-semibold text-amber-700 dark:text-amber-400";
 
-  return (
-    <details className={`${cardClass} ${problem ? "border-red-600/50" : ""}`} open={Boolean(problem)}>
-      <summary className="cursor-pointer list-none">{summary}</summary>
-      <form action={saveLineAction} className="mt-3 flex flex-col gap-2">
-        {hidden}
-        {l ? <input type="hidden" name="lineId" value={l.id} /> : null}
-        <div className="flex gap-2">
-          <label className="w-28 text-xs font-medium">
-            Kind
-            <select name="lineType" defaultValue={l?.lineType ?? "item"} className={`${smallInputClass} capitalize`}>
-              {LINE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex-1 text-xs font-medium">
-            Description
-            <input name="description" maxLength={200} defaultValue={l?.description ?? ""} className={smallInputClass} />
-          </label>
-        </div>
-        <div className="flex gap-2">
-          <label className="flex-1 text-xs font-medium">
-            Code
-            <input name="code" maxLength={60} defaultValue={l?.code ?? ""} className={smallInputClass} />
-          </label>
-          <label className="w-16 text-xs font-medium">
-            Qty
-            <input name="qty" type="number" inputMode="decimal" step="any" defaultValue={l?.qty ?? ""} className={smallInputClass} />
-          </label>
-          <label className="w-16 text-xs font-medium">
-            Unit
-            <input name="unit" maxLength={12} defaultValue={l?.unit ?? ""} placeholder="CS" className={smallInputClass} />
-          </label>
-        </div>
-        <div className="flex gap-2">
-          <label className="flex-1 text-xs font-medium">
-            Unit price ($)
-            <input name="unitPrice" type="number" inputMode="decimal" step="any" defaultValue={l?.unitPrice ?? ""} className={smallInputClass} />
-          </label>
-          <label className="flex-1 text-xs font-medium">
-            Line total ($)
-            <input name="lineTotal" type="number" inputMode="decimal" step="0.01" required defaultValue={l?.lineTotal ?? ""} className={smallInputClass} />
-          </label>
-        </div>
-        <label className="text-xs font-medium">
-          Which product is this? (item lines only)
-          <select name="supplierItemId" defaultValue={l?.supplierItemId ?? ""} className={smallInputClass}>
-            <option value="">{products.length ? "Match automatically" : "Choose the supplier first"}</option>
-            {[...products].sort((a, b) => rank(a.id) - rank(b.id)).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex gap-2">
-          <button type="submit" className={`${secondaryButtonClass} flex-1`}>
-            {l ? "Save line" : "Add line"}
+  const notes = l ? (
+    <>
+      {problem ? <span className="font-semibold text-red-600 dark:text-red-400">{l.reviewReason}</span> : null}
+      {l.suggestions.length > 0 ? <span className="opacity-80">Closest in your catalog: {l.suggestions.map((s) => s.label).join(" · ")}</span> : null}
+      {l.priceFlagged ? (
+        <span className={warn}>
+          Price {l.priceChangePct != null && l.priceChangePct > 0 ? "up" : "down"} {Math.abs(l.priceChangePct ?? 0)}% from last time
+        </span>
+      ) : null}
+      {l.threeWay && l.threeWay !== "ok" ? (
+        <span className={flag && !l.priceFlagged ? warn : "text-muted"}>
+          {THREE_WAY_LABEL[l.threeWay] ?? l.threeWay}
+          {l.creditQty ? ` · credit for ${qty(l.creditQty)}` : ""}
+        </span>
+      ) : null}
+      {l.lineType === "item" && l.convertedQty != null ? (
+        <span className="text-muted">
+          = {qty(l.convertedQty)} {l.baseUnit ?? ""}
+          {l.itemName ? ` of ${l.itemName}` : ""}
+        </span>
+      ) : null}
+    </>
+  ) : null;
+  const hasNotes = Boolean(l && (problem || l.suggestions.length > 0 || l.priceFlagged || (l.threeWay && l.threeWay !== "ok") || (l.lineType === "item" && l.convertedQty != null)));
+
+  const first = locked ? (
+    l ? (
+      <tr>
+        <td className="text capitalize">{l.lineType}</td>
+        <td className="text font-medium">{l.description ?? "(no description)"}</td>
+        <td className="text">{l.code ?? ""}</td>
+        <td className="text num">{l.lineType === "item" ? qty(l.qty) : ""}</td>
+        <td className="text">{l.unit ?? ""}</td>
+        <td className="text num">{l.lineType === "item" ? money(l.unitPrice) : ""}</td>
+        <td className="text num font-semibold">{money(l.lineTotal)}</td>
+        <td className="text">{l.itemName ?? <span className="text-muted">—</span>}</td>
+      </tr>
+    ) : null
+  ) : (
+    <tr className={l ? "" : "new"}>
+      <td>
+        <select form={form} name="lineType" defaultValue={l?.lineType ?? "item"} aria-label="Kind" className="capitalize">
+          {LINE_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td>
+        <input form={form} name="description" maxLength={200} defaultValue={l?.description ?? ""} placeholder={l ? "" : "Add a line"} aria-label="Description" className="font-medium" />
+      </td>
+      <td>
+        <input form={form} name="code" maxLength={60} defaultValue={l?.code ?? ""} aria-label="Code" />
+      </td>
+      <td className="num">
+        <input form={form} name="qty" type="number" inputMode="decimal" step="any" defaultValue={l?.qty ?? ""} aria-label="Quantity" />
+      </td>
+      <td>
+        <input form={form} name="unit" maxLength={12} defaultValue={l?.unit ?? ""} placeholder="CS" aria-label="Unit" />
+      </td>
+      <td className="num">
+        <input form={form} name="unitPrice" type="number" inputMode="decimal" step="any" defaultValue={l?.unitPrice ?? ""} aria-label="Unit price" />
+      </td>
+      <td className="num">
+        <input form={form} name="lineTotal" type="number" inputMode="decimal" step="0.01" required defaultValue={l?.lineTotal ?? ""} aria-label="Line total" className="font-semibold" />
+      </td>
+      <td>
+        <select form={form} name="supplierItemId" defaultValue={l?.supplierItemId ?? ""} aria-label="Which product is this">
+          <option value="">{products.length ? "Match automatically" : "Choose the supplier first"}</option>
+          {[...products].sort((a, b) => rank(a.id) - rank(b.id)).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className="text">
+        <form id={form} action={saveLineAction} className="flex gap-3 whitespace-nowrap">
+          {hidden}
+          {l ? <input type="hidden" name="lineId" value={l.id} /> : null}
+          <button type="submit" className="font-medium text-brand underline">
+            {l ? "Save" : "Add line"}
           </button>
           {l ? (
-            <button type="submit" name="delete" value="1" formNoValidate className={`${secondaryButtonClass} text-red-700 dark:text-red-400`}>
+            <button type="submit" name="delete" value="1" formNoValidate className="text-red-700 underline dark:text-red-400">
               Remove
             </button>
           ) : null}
-        </div>
-      </form>
-      {l && l.lineType === "item" && !l.supplierItemId && units.length > 0 ? (
-        <form action={addProductFromLineAction} className="mt-3 flex flex-col gap-2 border-t border-black/10 pt-3 dark:border-white/15">
-          {hidden}
-          <input type="hidden" name="lineId" value={l.id} />
-          <span className="text-sm font-semibold">Not in your catalog? Add it from this line</span>
-          <label className="text-xs font-medium">
-            Is it the same as an item you already have?
-            <select name="itemId" defaultValue="" className={smallInputClass}>
-              <option value="">No, it is a new item</option>
-              {[...new Map(l.suggestions.map((s) => [s.itemId, s])).values()].map((s) => (
-                <option key={s.itemId} value={s.itemId}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs font-medium">
-            Name for a new item
-            <input name="name" maxLength={120} defaultValue={l.description ?? ""} className={smallInputClass} />
-          </label>
-          <div className="flex gap-2">
-            <label className="flex-1 text-xs font-medium">
-              Group
-              <select name="costGroup" defaultValue="food" className={`${smallInputClass} capitalize`}>
-                {COST_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex-1 text-xs font-medium">
-              Counted in
-              <select name="unit" defaultValue={units[0]} className={smallInputClass}>
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="w-24 text-xs font-medium">
-              How many in a pack
-              <input name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required className={smallInputClass} />
-            </label>
-          </div>
-          <span className="text-xs opacity-70">A new item is marked as needing review and does not feed plate costs until it is checked on its item page.</span>
-          <button type="submit" className={secondaryButtonClass}>
-            Add to catalog and match this line
-          </button>
         </form>
+      </td>
+    </tr>
+  );
+
+  return (
+    <>
+      {first}
+      {l && (hasNotes || canAddProduct) ? (
+        <tr className="note">
+          <td />
+          <td colSpan={locked ? 7 : 8} className="text">
+            <div className="flex flex-col gap-0.5 text-sm">{notes}</div>
+            {canAddProduct ? (
+              <details className="mt-1" open={Boolean(problem)}>
+                <summary className="cursor-pointer text-sm font-medium underline">Not in your catalog? Add it from this line</summary>
+                <form action={addProductFromLineAction} className="mt-2 flex flex-wrap items-end gap-2">
+                  {hidden}
+                  <input type="hidden" name="lineId" value={l.id} />
+                  <label className="min-w-48 flex-1 text-xs font-medium">
+                    Same as an item you already have?
+                    <select name="itemId" defaultValue="" className={smallInputClass}>
+                      <option value="">No, it is a new item</option>
+                      {[...new Map(l.suggestions.map((s) => [s.itemId, s])).values()].map((s) => (
+                        <option key={s.itemId} value={s.itemId}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-48 flex-1 text-xs font-medium">
+                    Name for a new item
+                    <input name="name" maxLength={120} defaultValue={l.description ?? ""} className={smallInputClass} />
+                  </label>
+                  <label className="w-28 text-xs font-medium">
+                    Group
+                    <select name="costGroup" defaultValue="food" className={`${smallInputClass} capitalize`}>
+                      {COST_GROUPS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="w-24 text-xs font-medium">
+                    Counted in
+                    <select name="unit" defaultValue={units[0]} className={smallInputClass}>
+                      {units.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="w-24 text-xs font-medium">
+                    In a pack
+                    <input name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required className={smallInputClass} />
+                  </label>
+                  <button type="submit" className={secondaryButtonClass}>
+                    Add to catalog and match
+                  </button>
+                  <span className="basis-full text-xs opacity-70">A new item is marked as needing review and does not feed plate costs until it is checked on its item page.</span>
+                </form>
+              </details>
+            ) : null}
+          </td>
+        </tr>
       ) : null}
-    </details>
+    </>
   );
 }

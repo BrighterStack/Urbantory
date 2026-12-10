@@ -1,5 +1,5 @@
 import { KeepTyped } from "@/components/keep-typed";
-import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
+import { Empty, SiteShell, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
 import { listSuppliers } from "@/lib/data";
 import { MANUAL_CREDIT_REASONS, listCredits } from "@/lib/invoices/data";
@@ -42,80 +42,99 @@ export default sitePage(async function CreditsPage({ params, searchParams }: Pag
         wrong item, a price that was not agreed) below.
         {open.length > 0 ? ` ${open.length} open, about ${money(owed)}.` : ""}
       </p>
-      {credits.length === 0 ? <Empty>No credits.</Empty> : null}
-      <ul className="rows">
-        {credits.map((c) => (
-          <li key={c.id} className={`${cardClass} flex flex-col gap-2 ${c.status === "void" || c.status === "received" ? "opacity-60" : ""}`}>
-            <div className="flex items-start justify-between gap-3">
-              <span className="flex flex-col">
-                <span className="font-medium">{c.supplierName}</span>
-                <span className="text-sm opacity-70">
-                  {REASON[c.reason] ?? c.reason}
-                  {c.what ? ` · ${c.what}` : ""}
-                  {c.qty != null ? ` · ${qty(c.qty)}` : ""} · {c.createdAt}
-                </span>
-                {c.note ? <span className="text-sm">{c.note}</span> : null}
-              </span>
-              <span className="text-right text-sm">
-                <span className="block font-semibold">{money(c.amount)}</span>
-                <span className="block opacity-70">{STATUS[c.status]}</span>
-              </span>
-            </div>
-            {canEdit && NEXT[c.status].length > 0 ? (
-              <form action={setCreditStatusAction} className="flex gap-2">
-                <input type="hidden" name="locationId" value={site.locationId} />
-                <input type="hidden" name="creditId" value={c.id} />
-                {NEXT[c.status].map((n) => (
-                  <button key={n.status} type="submit" name="status" value={n.status} className={secondaryButtonClass}>
-                    {n.label}
-                  </button>
-                ))}
-              </form>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {canEdit && suppliers.length > 0 ? (
-        <form action={addCreditAction} className={`${cardClass} flex flex-col gap-3`}>
-        <KeepTyped id="credit" />
-          <h2 className="font-semibold">Add a credit</h2>
-          <input type="hidden" name="locationId" value={site.locationId} />
-          <Field label="Supplier">
-            <select name="supplierId" required defaultValue="" className={inputClass}>
-              <option value="" disabled>
-                Choose…
-              </option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+      {credits.length === 0 && !(canEdit && suppliers.length > 0) ? <Empty>No credits.</Empty> : null}
+      {credits.length > 0 || (canEdit && suppliers.length > 0) ? (
+        <div className="sheet-wrap">
+          <table className="sheet min-w-[52rem]">
+            <thead>
+              <tr>
+                <th>Supplier</th>
+                <th>Reason</th>
+                <th>What for</th>
+                <th className="num w-20">Qty</th>
+                <th className="num w-28">Amount</th>
+                <th>Status</th>
+                <th>Date</th>
+                {canEdit ? <th>Next step</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {canEdit && suppliers.length > 0 ? (
+                <tr className="new">
+                  <td>
+                    <select form="credit-new" name="supplierId" required defaultValue="" aria-label="Supplier">
+                      <option value="" disabled>
+                        Add a credit: supplier…
+                      </option>
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select form="credit-new" name="reason" required defaultValue="damaged" aria-label="Reason">
+                      {MANUAL_CREDIT_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {REASON[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input form="credit-new" name="note" required maxLength={500} placeholder="2 cases of lettuce arrived crushed" aria-label="What is it for" />
+                  </td>
+                  <td className="num">
+                    <input form="credit-new" name="qty" type="number" inputMode="decimal" min="0" step="any" aria-label="Quantity (optional)" />
+                  </td>
+                  <td className="num">
+                    <input form="credit-new" name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required placeholder="$" aria-label="Amount owed back" />
+                  </td>
+                  <td className="text text-muted">To request</td>
+                  <td />
+                  <td className="text">
+                    <form id="credit-new" action={addCreditAction}>
+                      <KeepTyped id="credit" />
+                      <input type="hidden" name="locationId" value={site.locationId} />
+                      <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
+                        Add credit
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ) : null}
+              {credits.map((c) => (
+                <tr key={c.id} className={c.status === "void" || c.status === "received" ? "off" : ""}>
+                  <td className="text font-medium">{c.supplierName}</td>
+                  <td className="text whitespace-nowrap">{REASON[c.reason] ?? c.reason}</td>
+                  <td className="text">
+                    {[c.what, c.note].filter(Boolean).join(" · ") || <span className="text-muted">—</span>}
+                  </td>
+                  <td className="text num">{c.qty != null ? qty(c.qty) : <span className="text-muted">—</span>}</td>
+                  <td className="text num font-semibold">{money(c.amount)}</td>
+                  <td className="text whitespace-nowrap">{STATUS[c.status]}</td>
+                  <td className="text whitespace-nowrap text-muted">{c.createdAt}</td>
+                  {canEdit ? (
+                    <td className="text">
+                      {NEXT[c.status].length > 0 ? (
+                        <form action={setCreditStatusAction} className="flex gap-3 whitespace-nowrap">
+                          <input type="hidden" name="locationId" value={site.locationId} />
+                          <input type="hidden" name="creditId" value={c.id} />
+                          {NEXT[c.status].map((n, i) => (
+                            <button key={n.status} type="submit" name="status" value={n.status} className={i === 0 ? "font-medium text-brand underline" : "text-muted underline"}>
+                              {n.label}
+                            </button>
+                          ))}
+                        </form>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
               ))}
-            </select>
-          </Field>
-          <Field label="Reason">
-            <select name="reason" required defaultValue="damaged" className={inputClass}>
-              {MANUAL_CREDIT_REASONS.map((r) => (
-                <option key={r} value={r}>
-                  {REASON[r]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="flex gap-2">
-            <Field label="Amount owed back ($)">
-              <input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required className={inputClass} />
-            </Field>
-            <Field label="Quantity (optional)">
-              <input name="qty" type="number" inputMode="decimal" min="0" step="any" className={inputClass} />
-            </Field>
-          </div>
-          <Field label="What is it for?">
-            <input name="note" required maxLength={500} placeholder="2 cases of lettuce arrived crushed" className={inputClass} />
-          </Field>
-          <button type="submit" className={buttonClass}>
-            Add credit
-          </button>
-        </form>
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </SiteShell>
   );

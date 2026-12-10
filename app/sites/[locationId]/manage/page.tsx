@@ -10,7 +10,7 @@ const ROLE_HELP: Record<string, string> = {
   counter: "counts stock",
   receiver: "checks in deliveries",
   buyer: "orders, invoices, catalog",
-  manager: "approves, locks counts, sees the change log",
+  manager: "approves, sees the change log",
   admin: "everything, plus people and site settings",
 };
 
@@ -57,62 +57,76 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
         <>
           <section className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">People</h2>
-            <ul className="rows">
-              {[...people].map(([who, theirRoles]) => (
-                <li key={who} className={cardClass}>
-                  <div className="break-all font-medium">
-                    {who}
-                    {who === user.email ? <span className="font-normal opacity-60"> (you)</span> : null}
-                  </div>
-                  <ul className="mt-2 rows">
-                    {theirRoles.map((r) => (
-                      <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
-                        <span>
+            <div className="sheet-wrap">
+              <table className="sheet min-w-[34rem]">
+                <thead>
+                  <tr>
+                    <th>Person</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th className="w-24" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...people].flatMap(([who, theirRoles]) =>
+                    theirRoles.map((r, i) => (
+                      <tr key={r.id}>
+                        <td className="text break-all font-medium">
+                          {i === 0 ? who : ""}
+                          {i === 0 && who === user.email ? <span className="font-normal text-muted"> (you)</span> : null}
+                        </td>
+                        <td className="text">
                           <span className="capitalize">{r.role}</span>
-                          {r.pending ? <span className="opacity-60"> · waiting for first sign-in</span> : null}
-                        </span>
-                        <form action={revokeRoleAction}>
+                          <span className="text-muted"> · {ROLE_HELP[r.role]}</span>
+                        </td>
+                        <td className="text whitespace-nowrap text-muted">{r.pending ? "Waiting for first sign-in" : "Active"}</td>
+                        <td className="text">
+                          {site.isDemo ? null : (
+                            <form action={revokeRoleAction}>
+                              <input type="hidden" name="locationId" value={site.locationId} />
+                              <input type="hidden" name="roleRowId" value={r.id} />
+                              <button type="submit" className="text-red-700 underline dark:text-red-400">
+                                Remove
+                              </button>
+                            </form>
+                          )}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                  {site.isDemo ? null : (
+                    <tr className="new">
+                      <td>
+                        <input form="role-new" name="email" type="email" inputMode="email" autoComplete="off" required placeholder="Give someone a role: their email" aria-label="Their email" />
+                      </td>
+                      <td>
+                        <select form="role-new" name="role" required defaultValue="counter" aria-label="Role">
+                          {ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td />
+                      <td className="text">
+                        <form id="role-new" action={grantRoleAction}>
                           <input type="hidden" name="locationId" value={site.locationId} />
-                          <input type="hidden" name="roleRowId" value={r.id} />
-                          <button type="submit" className="rounded-md border border-black/20 px-3 py-1.5 dark:border-white/20">
-                            Remove
+                          <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
+                            Give role
                           </button>
                         </form>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-
-            {site.isDemo ? (
-              <p className="text-sm opacity-70">This is a demo location. Everyone who opens demo mode gets every role here, and people cannot be added or removed.</p>
-            ) : (
-            <form action={grantRoleAction} className={`${cardClass} flex flex-col gap-3`}>
-              <h3 className="font-medium">Give someone a role</h3>
-              <input type="hidden" name="locationId" value={site.locationId} />
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Their email
-                <input name="email" type="email" inputMode="email" autoComplete="off" required className={inputClass} />
-              </label>
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Role
-                <select name="role" required defaultValue="counter" className={inputClass}>
-                  {ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="text-xs opacity-70">
-                Use the email they sign in with. If they haven&apos;t signed in yet, the role starts the first time they do.
-              </p>
-              <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
-                Give role
-              </button>
-            </form>
-            )}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs opacity-70">
+              {site.isDemo
+                ? "This is a demo location. Everyone who opens demo mode gets every role here, and people cannot be added or removed."
+                : "Use the email they sign in with. If they haven't signed in yet, the role starts the first time they do."}
+            </p>
           </section>
 
           <section className="flex flex-col gap-3">

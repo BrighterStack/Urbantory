@@ -196,6 +196,16 @@ body {
 .sheet tbody tr:hover > td {
   background: color-mix(in srgb, var(--foreground) 2.5%, transparent);
 }
+/* A note row sits under the row it belongs to, with no line between them. */
+.sheet tr + tr.note > td {
+  border-top: 0;
+  padding-top: 0;
+}
+.sheet tr.note details input:not([type="checkbox"]),
+.sheet tr.note details select {
+  border-color: var(--line);
+  background: var(--surface);
+}
 .sheet tr.off > td {
   opacity: 0.55;
 }

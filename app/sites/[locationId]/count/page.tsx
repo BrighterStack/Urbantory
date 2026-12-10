@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { WaitingCounts } from "@/components/count-form";
 import { KeepCountsOffline } from "@/components/offline-counts";
-import { Empty, SiteShell, cardClass, secondaryButtonClass, sitePage } from "@/components/ui";
+import { Empty, SiteShell, cardClass, sitePage } from "@/components/ui";
 import { isWeeklyCountDay, listAreas } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
-import { closeMonthAction } from "./actions";
 
 export default sitePage(async function CountPage({ params, searchParams }: PageProps<"/sites/[locationId]/count">) {
   const { locationId } = await params;
@@ -60,19 +59,6 @@ export default sitePage(async function CountPage({ params, searchParams }: PageP
           );
         })}
       </ul>
-      {can(site, "manager", "admin") && areas.some((a) => a.itemCount > 0) ? (
-        <form action={closeMonthAction} className={`${cardClass} flex flex-col gap-2`}>
-          <input type="hidden" name="locationId" value={site.locationId} />
-          <h2 className="font-semibold">Month-end count</h2>
-          <p className="text-sm opacity-70">
-            When every area has been counted today, sign off to make today&apos;s counts the month-end count. They are then locked
-            and cannot be changed; a correction is a new count.
-          </p>
-          <button type="submit" className={secondaryButtonClass}>
-            Sign off and lock today&apos;s counts
-          </button>
-        </form>
-      ) : null}
     </SiteShell>
   );
 });
