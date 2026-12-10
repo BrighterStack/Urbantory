@@ -7,7 +7,7 @@ import { asServer, asUser } from "@/lib/db";
 import { listJobs } from "@/lib/jobs";
 import { appOrigin } from "@/lib/order-message";
 import { isGroupAdmin, listSettings, vaultReady } from "@/lib/settings";
-import { clearSettingAction, runJobAction, saveSettingAction, sendTestEmailAction, testBunosAction } from "./actions";
+import { clearSettingAction, runJobAction, saveSettingAction, sendTestEmailAction, testBunosAction, testToastAction } from "./actions";
 
 // Connections: the keys of outside services, and the scheduled jobs. For the whole group,
 // so only an admin of every location can open it. A saved key is never shown again.
@@ -137,6 +137,16 @@ async function Content({ searchParams }: Pick<PageProps<"/corp/connections">, "s
                 </span>
               </div>
             </div>
+          ) : g === "Toast" ? (
+            <form action={testToastAction} className={`${cardClass} flex flex-wrap items-center justify-between gap-2 text-sm`}>
+              <span>
+                <span className="font-medium">Test the connection</span>
+                <span className="block text-muted">Signs in to Toast. Nothing in Toast is changed; this app only ever reads.</span>
+              </span>
+              <button type="submit" disabled={!has("TOAST_API_HOST") || !has("TOAST_CLIENT_ID") || !has("TOAST_CLIENT_SECRET")} className={secondaryButtonClass}>
+                Check Toast sign-in
+              </button>
+            </form>
           ) : (
             <form action={testBunosAction} className={`${cardClass} flex flex-wrap items-center justify-between gap-2 text-sm`}>
               <span>

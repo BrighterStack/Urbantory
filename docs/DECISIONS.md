@@ -304,3 +304,14 @@ Not built yet:
 
 - Alerts are grouped (Deliveries, Stock, Invoices and prices) with a count bar on top, an icon colored by urgency, one main action and a Done button per row. Dealt-with alerts fold away at the bottom.
 - Where a record has several fields per line, it is shown as a real table with a header row (class `sheet`), not as a stack of forms. First uses: "Where you buy it" on an item (editable in place, with price per count unit and the cheapest marked) and the products on a supplier page.
+
+## 2026-12-10 — Menu items, modifiers and prices from Toast
+
+- The app pulls each site's published menu from Toast (Menus API V2) every hour: items, modifier options and their prices. It only reads; it never changes anything in Toast.
+- Connection: Toast API address, client ID and client secret on the Connections screen (encrypted like the others). The address is not guessed: Toast gives it to each customer. Each site's Toast restaurant ID is a setting under Manage.
+- Following Toast's advice, the app first asks whether the menu changed and only downloads it when it has; one sign-in token is shared by all sites.
+- A recipe can be tied to the Toast item or modifier it is sold as ("Sold in Toast as"). Its menu price then follows Toast. This settles the earlier open point about modifiers: they are listed and can be tied, nothing forces it.
+- Where Toast has no single price (by size, by time, set at the till) the price is left empty and shown as such, never guessed. Size-by-size prices are not broken out yet.
+- Something taken off the Toast menu is kept and marked "off the menu", so recipe links survive. An empty answer from Toast changes nothing.
+- People cannot edit the stored Toast menu; only the server writes it.
+- Not built yet: daily sales from Toast (the sales figure is still typed in). That needs Toast's orders permission and its own check of how Toast reports net sales.

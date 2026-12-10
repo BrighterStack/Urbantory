@@ -6,6 +6,7 @@ import { asServer, asUser } from "@/lib/db";
 import { emailConfigured, isEmail, sendEmail } from "@/lib/email";
 import { bunosTarget, isJobName, postToBunos, runJob } from "@/lib/jobs";
 import { clearSetting, isGroupAdmin, isSettingName, saveSetting } from "@/lib/settings";
+import { ToastError, toastAccess, toastToken } from "@/lib/toast";
 
 const PAGE = "/corp/connections";
 const back = (kind: "ok" | "error", message: string): never => redirect(`${PAGE}?${kind}=${encodeURIComponent(message)}`);
@@ -90,4 +91,16 @@ export async function runJobAction(form: FormData) {
   if (!isJobName(job)) return back("error", "Unknown job.");
   const result = await asServer((q) => runJob(q, job, user.id));
   back(result.ok ? "ok" : "error", result.detail);
+}
+
+export async function testToastAction() {
+  await admin();
+  const access = await toastAccess();
+  if (!access) return back("error", "Add the Toast API address, client ID and client secret first.");
+  try {
+    await toastToken(access, true);
+  } catch (err) {
+    return back("error", err instanceof ToastError ? err.message : "Toast could not be reached. Check the API address.");
+  }
+  back("ok", "Toast accepted the sign-in. Set each location's Toast restaurant ID under Manage, then run the Toast job below.");
 }

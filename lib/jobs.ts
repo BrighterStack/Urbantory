@@ -1,6 +1,7 @@
 import { asServer, type Queryable } from "./db";
 import { ALERT_TITLE } from "./invoices/data";
 import { getSetting } from "./settings";
+import { ToastError, liveToast, syncToastMenu, toastAccess, type ToastFetch } from "./toast";
 
 // Scheduled jobs: work that must happen whether or not anyone has the app open. The server
 // starts them itself on a timer (no outside scheduler to set up), records every run, and a
@@ -78,7 +79,7 @@ export async function postToBunos(target: { url: string; key: string }, alert: O
 
 // ---- the jobs --------------------------------------------------------------------------
 
-export type JobName = "alerts" | "bunos";
+export type JobName = "alerts" | "bunos" | "toast";
 export type JobInfo = { name: JobName; title: string; schedule: string; what: string };
 
 export const JOBS: JobInfo[] = [
@@ -94,10 +95,50 @@ export const JOBS: JobInfo[] = [
     schedule: "Every 15 minutes",
     what: "Hands each new alert to BUN OS, which sends the text. Waits until BUN OS is connected.",
   },
+  {
+    name: "toast",
+    title: "Pull the menu from Toast",
+    schedule: "Every hour",
+    what: "Menu items, modifiers and prices for every location that has a Toast restaurant ID. Only downloads when Toast says the menu changed.",
+  },
 ];
 export const isJobName = (name: string): name is JobName => JOBS.some((j) => j.name === name);
 
-async function work(q: Queryable, job: JobName): Promise<string> {
+/**
+ * Pulls the Toast menu for every site that has a restaurant ID. One site failing does not stop
+ * the others. `toast` is how Toast is reached (tests stand in for it).
+ */
+export async function pullToastMenus(q: Queryable, toast: ToastFetch, force = false): Promise<string> {
+  const sites = (await q.query(`select id, name, toast_restaurant_guid as guid from location where active and not is_demo and toast_restaurant_guid is not null order by name`)).rows as {
+    id: string;
+    name: string;
+    guid: string;
+  }[];
+  if (sites.length === 0) return "No location has a Toast restaurant ID yet (set it under Manage).";
+  const notes: string[] = [];
+  for (const s of sites) {
+    try {
+      const r = await syncToastMenu(q, s.id, s.guid, toast, force);
+      notes.push(r.changed ? `${s.name}: ${r.items} items, ${r.modifiers} modifiers, ${r.pricesUpdated} recipe price${r.pricesUpdated === 1 ? "" : "s"} updated` : `${s.name}: no change`);
+    } catch (err) {
+      notes.push(`${s.name}: ${err instanceof ToastError ? err.message : "could not be read"}`);
+      if (!(err instanceof ToastError)) console.error("Toast pull failed:", err instanceof Error ? err.message : "unknown");
+    }
+  }
+  return notes.join(". ").slice(0, 900) + ".";
+}
+
+async function work(q: Queryable, job: JobName, byHand: boolean): Promise<string | null> {
+  if (job === "toast") {
+    // The clock comes round every 15 minutes; Toast is only asked once an hour.
+    if (!byHand) {
+      const recent = (await q.query(`select 1 from job_run where job = 'toast' and ok and finished_at > now() - interval '55 minutes' limit 1`)).rows.length > 0;
+      if (recent) return null;
+    }
+    const access = await toastAccess();
+    if (!access) return "Toast is not connected yet, so nothing was pulled.";
+    return pullToastMenus(q, liveToast(access), byHand);
+  }
   if (job === "alerts") {
     const before = ((await q.query(`select count(*)::int as n from alert`)).rows[0] as { n: number }).n;
     const sites = await raiseAllDueAlerts(q);
@@ -119,7 +160,13 @@ export async function runJob(q: Queryable, job: JobName, startedBy: string | nul
   let ok = true;
   let detail: string;
   try {
-    detail = await work(q, job);
+    const done = await work(q, job, startedBy !== null);
+    if (done === null) {
+      // Not due yet: leave no record of a run that did not happen.
+      await q.query(`delete from job_run where id = $1`, [id]);
+      return { ok: true, detail: "Not due yet." };
+    }
+    detail = done;
   } catch (err) {
     ok = false;
     detail = "It did not finish. It will be tried again on the next run.";

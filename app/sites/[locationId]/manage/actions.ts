@@ -105,10 +105,15 @@ export async function saveSettingsAction(formData: FormData) {
   const inbox = String(formData.get("invoiceInboxEmail") ?? "").trim().toLowerCase();
   if (inbox && !isEmail(inbox)) back(locationId, "error", "The invoice inbox address does not look like an email address.");
 
+  const toastId = String(formData.get("toastRestaurantGuid") ?? "").trim().toLowerCase();
+  if (toastId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(toastId)) {
+    back(locationId, "error", "The Toast restaurant ID is 36 characters, like 1a2b3c4d-0000-0000-0000-000000000000.");
+  }
+
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")), invoiceReminderDays: reminderDays, invoiceInboxEmail: inbox || null }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")), invoiceReminderDays: reminderDays, invoiceInboxEmail: inbox || null, toastRestaurantGuid: toastId || null }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));

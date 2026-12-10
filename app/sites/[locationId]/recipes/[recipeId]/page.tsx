@@ -3,7 +3,8 @@ import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty
 import { can } from "@/lib/db";
 import { listItemCosts, listRecipes } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
-import { addRecipeLineAction, removeRecipeLineAction, saveRecipeAction } from "../actions";
+import { listToastMenu } from "@/lib/toast";
+import { addRecipeLineAction, linkToastAction, removeRecipeLineAction, saveRecipeAction } from "../actions";
 
 export default sitePage(async function RecipePage({ params, searchParams }: PageProps<"/sites/[locationId]/recipes/[recipeId]">) {
   const { locationId, recipeId } = await params;
@@ -11,10 +12,14 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
   const { site, data } = await loadSite(locationId, async (q) => ({
     recipes: await listRecipes(q, locationId),
     items: await listItemCosts(q, locationId),
+    toast: await listToastMenu(q, locationId),
   }));
   const r = isNew ? null : data.recipes.find((x) => x.id === recipeId);
   if (!isNew && !r) notFound();
   const canEdit = can(site, "manager", "admin");
+  const soldAs = r ? data.toast.find((t) => t.recipeId === r.id) ?? null : null;
+  // What this recipe could be tied to: anything on the menu that no other recipe has taken.
+  const toastChoices = data.toast.filter((t) => t.active && (!t.recipeId || t.recipeId === r?.id));
   const base = `/sites/${site.locationId}/recipes`;
   const subs = data.recipes.filter((x) => x.isSubRecipe && x.active && x.id !== r?.id);
 
@@ -112,6 +117,42 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
               </button>
             </form>
           ) : null}
+        </section>
+      ) : null}
+
+      {r && !r.isSubRecipe && (data.toast.length > 0 || soldAs) ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Sold in Toast as</h2>
+          <form action={linkToastAction} className={`${cardClass} flex flex-col gap-2`}>
+            <input type="hidden" name="locationId" value={site.locationId} />
+            <input type="hidden" name="recipeId" value={r.id} />
+            <div className="flex items-end gap-2">
+              <select name="toastMenuItemId" defaultValue={soldAs?.id ?? ""} disabled={!canEdit} aria-label="Sold in Toast as" className={inputClass}>
+                <option value="">Not tied to Toast</option>
+                {soldAs && !soldAs.active ? <option value={soldAs.id}>{soldAs.name} (off the menu)</option> : null}
+                {toastChoices.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.kind === "modifier" ? "Modifier: " : ""}
+                    {t.name}
+                    {t.groupName ? ` · ${t.groupName}` : ""}
+                    {t.price != null ? ` · ${money(t.price)}` : ""}
+                  </option>
+                ))}
+              </select>
+              {canEdit ? (
+                <button type="submit" className={`${secondaryButtonClass} py-2.5`}>
+                  Save
+                </button>
+              ) : null}
+            </div>
+            <p className="text-sm text-muted">
+              {soldAs
+                ? soldAs.price != null
+                  ? `Toast price ${money(soldAs.price)}. The menu price below follows it whenever Toast changes.`
+                  : "Toast has no single price for this (it is priced by size, by time, or at the till), so the menu price below is yours to set."
+                : "Tie this dish to its Toast item or modifier and its menu price will follow Toast."}
+            </p>
+          </form>
         </section>
       ) : null}
 

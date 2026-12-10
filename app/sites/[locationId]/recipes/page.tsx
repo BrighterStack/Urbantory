@@ -39,7 +39,12 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
 
   return (
     <SiteShell site={site} title="Recipes" query={await searchParams}>
-      <p className="text-sm opacity-70">What each dish costs to make, from the latest prices paid. Costs update whenever an invoice is posted.</p>
+      <p className="text-sm opacity-70">
+        What each dish costs to make, from the latest prices paid. Costs update whenever an invoice is posted.{" "}
+        <Link href={`${base}/toast`} className="font-medium underline">
+          See the Toast menu and prices
+        </Link>
+      </p>
       {can(site, "manager", "admin") ? (
         <Link href={`${base}/new`} className={buttonClass}>
           Add a recipe

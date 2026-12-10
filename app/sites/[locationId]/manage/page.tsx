@@ -189,6 +189,13 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   </span>
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-medium">
+                  Toast restaurant ID
+                  <input name="toastRestaurantGuid" maxLength={36} spellCheck={false} autoComplete="off" placeholder="1a2b3c4d-0000-0000-0000-000000000000" defaultValue={settings.toastRestaurantGuid ?? ""} className={`${inputClass} font-mono`} />
+                  <span className="text-xs font-normal opacity-70">
+                    Toast&apos;s own ID for this restaurant (Toast calls it the restaurant GUID). With it, the menu and prices are pulled every hour and shown under Recipes.
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
                   Weekly full count
                   <select name="weeklyCountDay" defaultValue={settings.weeklyCountDay ?? ""} className={inputClass}>
                     <option value="">No weekly full count</option>

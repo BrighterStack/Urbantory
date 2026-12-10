@@ -13,7 +13,7 @@ export function ListSearch({ listId, count, placeholder = "Search this list" }: 
   const filter = (value: string) => {
     const words = value.toLowerCase().split(/\s+/).filter(Boolean);
     let visible = 0;
-    for (const row of document.querySelectorAll<HTMLElement>(`#${listId} > li`)) {
+    for (const row of document.querySelectorAll<HTMLElement>(`#${listId} > li, #${listId} > tr`)) {
       const text = (row.textContent ?? "").toLowerCase();
       const match = words.every((w) => text.includes(w));
       row.hidden = !match;

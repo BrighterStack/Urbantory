@@ -194,6 +194,8 @@ export type SiteSettings = {
   invoiceReminderDays: number;
   /** The address suppliers email invoices to for this site. Empty means none. */
   invoiceInboxEmail: string | null;
+  /** Toast's id for this restaurant, so its menu and prices can be pulled. Left out when saving means leave as is. */
+  toastRestaurantGuid?: string | null;
   /** The units items can be counted in here (already tidied). Left out when saving means leave as is. */
   countUnits?: string[];
 };
@@ -203,7 +205,7 @@ export async function getSiteSettings(q: Queryable, locationId: string): Promise
     `select order_approval::text as "orderApproval", invoice_posting::text as "invoicePosting",
             invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct",
             weekly_count_dow::int as "weeklyCountDay", brand, count_units as "countUnits",
-            invoice_reminder_days::int as "invoiceReminderDays", invoice_inbox_email as "invoiceInboxEmail"
+            invoice_reminder_days::int as "invoiceReminderDays", invoice_inbox_email as "invoiceInboxEmail", toast_restaurant_guid as "toastRestaurantGuid"
      from location where id = $1`,
     [locationId],
   );
@@ -215,8 +217,9 @@ export async function saveSiteSettings(q: Queryable, locationId: string, s: Site
   const res = await q.query(
     `update location set order_approval = $2::public.order_approval_mode, invoice_posting = $3::public.invoice_posting_mode,
             invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6, brand = $7, count_units = coalesce($8::text[], count_units),
-            invoice_reminder_days = $9, invoice_inbox_email = $10 where id = $1 returning id`,
-    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun", s.countUnits ?? null, s.invoiceReminderDays, s.invoiceInboxEmail?.trim().toLowerCase() || null],
+            invoice_reminder_days = $9, invoice_inbox_email = $10,
+            toast_restaurant_guid = case when $11::boolean then $12::uuid else toast_restaurant_guid end where id = $1 returning id`,
+    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun", s.countUnits ?? null, s.invoiceReminderDays, s.invoiceInboxEmail?.trim().toLowerCase() || null, s.toastRestaurantGuid !== undefined, s.toastRestaurantGuid || null],
   );
   return res.rows.length > 0;
 }

@@ -8,11 +8,19 @@ import { asServer, type Queryable } from "./db";
 //   - A value is never shown again once saved: the screen shows only its last 4 characters.
 //   - A value saved in the app wins over a Railway variable of the same name.
 
-export type SettingName = "RESEND_API_KEY" | "ORDERS_FROM_EMAIL" | "RESEND_WEBHOOK_SECRET" | "BUNOS_API_URL" | "BUNOS_API_KEY";
+export type SettingName =
+  | "RESEND_API_KEY"
+  | "ORDERS_FROM_EMAIL"
+  | "RESEND_WEBHOOK_SECRET"
+  | "BUNOS_API_URL"
+  | "BUNOS_API_KEY"
+  | "TOAST_API_HOST"
+  | "TOAST_CLIENT_ID"
+  | "TOAST_CLIENT_SECRET";
 
 export type SettingInfo = {
   name: SettingName;
-  group: "Email (Resend)" | "BUN OS alerts";
+  group: "Email (Resend)" | "BUN OS alerts" | "Toast";
   label: string;
   help: string;
   /** A secret is masked on screen; a plain value (an address) is shown in full. */
@@ -75,6 +83,30 @@ export const SETTINGS: SettingInfo[] = [
         : /service_role|^sb_secret_/i.test(v) || v.startsWith("eyJ")
           ? "That looks like a Supabase key. This app must never hold one; ask for a key made only for alerts."
           : null,
+  },
+  {
+    name: "TOAST_API_HOST",
+    group: "Toast",
+    label: "Toast API address",
+    help: "The https:// address Toast gave you for its API (the hostname only, nothing after it).",
+    secret: false,
+    check: (v) => (/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/?$/i.test(v) ? null : "Enter the address as https://name.example.com with nothing after it."),
+  },
+  {
+    name: "TOAST_CLIENT_ID",
+    group: "Toast",
+    label: "Toast client ID",
+    help: "From Toast: Integrations → Toast API access → your credentials. It needs the menus:read permission.",
+    secret: true,
+    check: (v) => (v.length >= 8 && v.length <= 200 && !/\s/.test(v) ? null : "That client ID looks too short or has spaces in it."),
+  },
+  {
+    name: "TOAST_CLIENT_SECRET",
+    group: "Toast",
+    label: "Toast client secret",
+    help: "Shown once by Toast next to the client ID.",
+    secret: true,
+    check: (v) => (v.length >= 16 && v.length <= 500 && !/\s/.test(v) ? null : "That client secret looks too short or has spaces in it."),
   },
 ];
 
