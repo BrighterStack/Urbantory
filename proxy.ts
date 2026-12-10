@@ -8,7 +8,7 @@ import { SESSION_COOKIE_OPTIONS, localTestUserId, readBunosAuthConfig } from "@/
 // This is the first gate only. Each page and API route still checks the person and their role
 // itself, and the database checks again.
 
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/google", "/api/auth/callback", "/sw.js"]);
+const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/auth/google", "/api/auth/callback", "/sw.js", "/api/inbound/resend"]);
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

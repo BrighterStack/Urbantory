@@ -942,11 +942,11 @@ export async function approveOrder(q: Queryable, locationId: string, orderId: st
   return res.rows.length > 0;
 }
 
-export async function markOrderSent(q: Queryable, locationId: string, orderId: string, via: "email" | "sms"): Promise<boolean> {
+export async function markOrderSent(q: Queryable, locationId: string, orderId: string, via: "email" | "sms", messageId: string | null = null): Promise<boolean> {
   const res = await q.query(
-    `update purchase_order set status = 'sent', sent_at = now(), sent_via = $3::public.order_method
+    `update purchase_order set status = 'sent', sent_at = now(), sent_via = $3::public.order_method, sent_message_id = $4
      where id = $2 and location_id = $1 and status = 'approved' returning id`,
-    [locationId, orderId, via],
+    [locationId, orderId, via, messageId],
   );
   return res.rows.length > 0;
 }
@@ -966,6 +966,10 @@ export type OrderRow = {
   trackingToken: string;
   /** When the supplier's link was first opened, if it has been. */
   openedAt: string | null;
+  /** When the supplier pressed Confirm on their link, if they have. */
+  confirmedAt: string | null;
+  /** How it was sent, once it has been. */
+  sentVia: "email" | "sms" | null;
   supplierId: string;
   supplierName: string;
   status: OrderStatus;
@@ -978,7 +982,8 @@ export type OrderRow = {
 };
 
 const ORDER_ROW = `po.id, po.tracking_token as "trackingToken",
-  to_char(po.opened_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "openedAt", po.supplier_id as "supplierId", sp.name as "supplierName", po.status::text as status,
+  to_char(po.opened_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "openedAt",
+  to_char(po.confirmed_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "confirmedAt", po.sent_via::text as "sentVia", po.supplier_id as "supplierId", sp.name as "supplierName", po.status::text as status,
   to_char(po.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt",
   to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate",
   (po.status in ('approved', 'sent') and po.expected_delivery_date < (now() at time zone l.timezone)::date) as "isLate",
@@ -1089,6 +1094,8 @@ export type SupplierOrderView = {
   status: OrderStatus;
   expectedDate: string | null;
   notes: string | null;
+  /** The supplier has pressed Confirm. */
+  confirmed: boolean;
   lines: { description: string; code: string | null; packDescription: string | null; qty: number }[];
 };
 
@@ -1104,7 +1111,8 @@ export async function openSupplierOrder(q: Queryable, token: string): Promise<Su
     await rows<Omit<SupplierOrderView, "lines"> & { id: string }>(
       q,
       `select po.id, l.name as "siteName", sp.name as "supplierName", po.status::text as status,
-              to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate", po.notes
+              to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate", po.notes,
+              (po.confirmed_at is not null) as confirmed
        from purchase_order po join supplier sp on sp.id = po.supplier_id join location l on l.id = po.location_id
        where po.tracking_token = $1 and po.status in ('approved', 'sent', 'received', 'cancelled')`,
       [token],
@@ -1122,6 +1130,20 @@ export async function openSupplierOrder(q: Queryable, token: string): Promise<Su
   const { id: _id, ...view } = head;
   void _id;
   return { ...view, lines };
+}
+
+/**
+ * The supplier pressed Confirm on their link. Only a sent order can be confirmed, and only once.
+ * Like opening the link, the token is the only key, so this runs with the server's own access.
+ */
+export async function confirmSupplierOrder(q: Queryable, token: string): Promise<boolean> {
+  if (!isUuid(token)) return false;
+  const res = await q.query(
+    `update purchase_order set confirmed_at = now(), opened_at = coalesce(opened_at, now())
+     where tracking_token = $1 and status = 'sent' and confirmed_at is null returning id`,
+    [token],
+  );
+  return res.rows.length > 0;
 }
 
 // ---------------------------------------------------------------------------

@@ -241,7 +241,7 @@ describe("smaller rules", () => {
   });
 
   it("site settings: only an admin can change them, and the change is in the history for managers only", async () => {
-    const wanted = { orderApproval: "manager", invoicePosting: "approve_above_amount", invoiceApprovalThreshold: 500, priceJumpPct: 7.5, weeklyCountDay: null, brand: "bao" } as const;
+    const wanted = { orderApproval: "manager", invoicePosting: "approve_above_amount", invoiceApprovalThreshold: 500, priceJumpPct: 7.5, weeklyCountDay: null, brand: "bao", invoiceReminderDays: 3, invoiceInboxEmail: "bun-test@invoices.example.test" } as const;
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(false);
     await conn.query(`insert into user_role (location_id, user_id, role) values ($1, $2, 'admin')`, [ids.siteA, ids.managerA]);
     expect(await as(ids.managerA, (q) => saveSiteSettings(q, ids.siteA, wanted))).toBe(true);

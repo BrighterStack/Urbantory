@@ -168,6 +168,18 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   <span className="text-xs font-normal opacity-70">Flag an invoice price that moves more than this. An item can have its own.</span>
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-medium">
+                  Chase a missing invoice after (days)
+                  <input name="invoiceReminderDays" type="number" inputMode="numeric" min="1" max="30" step="1" required defaultValue={settings.invoiceReminderDays} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">A delivery that was received but has no invoice after this many days raises an alert.</span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
+                  Invoice inbox address
+                  <input name="invoiceInboxEmail" type="email" maxLength={254} placeholder="bun-lakewood@invoices.example.com" defaultValue={settings.invoiceInboxEmail ?? ""} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">
+                    Suppliers email invoices here and they appear under Invoices, already read. Each site needs its own address. Leave empty until the mail service is connected.
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
                   Weekly full count
                   <select name="weeklyCountDay" defaultValue={settings.weeklyCountDay ?? ""} className={inputClass}>
                     <option value="">No weekly full count</option>

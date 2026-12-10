@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ListSearch } from "@/components/list-search";
 import { OrderItemPick } from "@/components/order-item-pick";
+import { OrderSheetTotals } from "@/components/order-sheet-totals";
 import { Empty, SiteShell, buttonClass, cardClass, qty, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
 import { getOrderSheetAll } from "@/lib/order-plan";
@@ -71,6 +72,10 @@ export default sitePage(async function NewOrderPage({ params, searchParams }: Pa
               </li>
             ))}
           </ul>
+          <OrderSheetTotals
+            suppliers={sheet.suppliers}
+            products={Object.fromEntries(sheet.items.flatMap((i) => i.options.map((o) => [o.supplierItemId, { supplierId: o.supplierId, packCost: o.packCost }])))}
+          />
           <button type="submit" className={`${buttonClass} sticky bottom-20 md:bottom-4`}>
             Create the orders
           </button>

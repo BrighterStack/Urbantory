@@ -275,3 +275,15 @@ Not built yet:
 
 - On tablets and computers the menu is pinned to the far left of the window (it used to sit inside a centered column, so on a wide screen it floated in from the edge). It now shows from tablet width up; phones keep the bottom tab bar.
 - The page content starts next to the menu and gets wider on bigger screens instead of staying a narrow centered column.
+
+## 2026-12-10 — Sending orders, supplier confirm, invoice inbox, overnight checks
+
+- **Orders are emailed by the app** through Resend when `RESEND_API_KEY` and `ORDERS_FROM_EMAIL` are set. The order is marked sent only after the mail service accepts it; replies go to the buyer's own email. Without those settings (and for text messages) the old way stays: the buyer's own email or messages app. Text messages from the app are not built; that needs an SMS account.
+- **The supplier's link has a Confirm button.** Only a sent order can be confirmed, once. The buyer sees "confirmed" on the order.
+- **Invoices arrive by email** through Resend's receiving. Each site has its own inbox address (Manage). The call from Resend is refused unless its signature is valid. The sender of an email is recorded but never used to pick the supplier. Only PDFs and photos that pass the same checks as an upload are kept; a photo is kept only if the reader says it is an invoice (so logos are dropped). A repeated delivery of the same email makes no second invoice.
+- **Overnight checks.** The server itself runs the clock-based alerts for every site every 15 minutes (no separate scheduler to set up), instead of only when someone opens Home or Alerts.
+- **Alerts to BUN OS.** The same round posts each new alert to `BUNOS_API_URL` with `BUNOS_API_KEY` and marks it once BUN OS accepts it. This is our proposed shape (`source, id, location_id, location_name, type, title, details, created_at`); BUN OS has not agreed it yet, and nothing is sent until the two settings exist.
+- **Missing-invoice reminder** is a per-site number of days (default 2, 1 to 30).
+- **Food cost "what moved it"** now says how many dollars price changes added, and shows spend by category against the same number of days before.
+- **The item-first order sheet** shows a running total per supplier and warns when one is below that supplier's minimum.
+- Not done, on purpose: linking recipes to Toast modifiers (undecided) and a month-end sign-off step (not needed).

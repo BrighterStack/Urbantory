@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { cardClass, qty, sitePage } from "@/components/ui";
 import { openSupplierOrder } from "@/lib/data";
 import { asServer } from "@/lib/db";
+import { buttonClass } from "@/components/ui";
+import { confirmOrderAction } from "./actions";
 
 // The page a supplier opens from the link in an order message. No sign-in: the long random token
 // in the link is the key. It shows that one order (no prices) and nothing else.
@@ -36,7 +38,19 @@ export default sitePage(async function SupplierOrderPage({ params }: PageProps<"
         ))}
       </ul>
       {o.notes ? <p className="text-sm">Note: {o.notes}</p> : null}
-      <p className="text-sm opacity-70">Please reply to the message you received to confirm this order.</p>
+      {o.confirmed ? (
+        <p role="status" className="rounded-lg bg-green-600/10 p-3 text-sm font-semibold text-green-800 dark:text-green-300">
+          Confirmed. Thank you.
+        </p>
+      ) : o.status === "sent" ? (
+        <form action={confirmOrderAction} className="flex flex-col gap-2">
+          <input type="hidden" name="token" value={token} />
+          <button type="submit" className={`${buttonClass} w-full`}>
+            Confirm this order
+          </button>
+          <p className="text-sm opacity-70">If something is not available, reply to the message you received.</p>
+        </form>
+      ) : null}
     </main>
   );
 });

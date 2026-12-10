@@ -228,7 +228,11 @@ export type ItemNeed = {
   runsShort: boolean;
   options: ItemOption[];
 };
-export type OrderSheet = { items: ItemNeed[] };
+export type OrderSheet = {
+  items: ItemNeed[];
+  /** Each supplier's name and minimum order, by supplier id, for the running totals. */
+  suppliers: Record<string, { name: string; minimum: number | null }>;
+};
 
 /**
  * The order sheet starts from items, not suppliers. For each item: what is on hand, how fast it
@@ -292,7 +296,7 @@ export async function getOrderSheetAll(q: Queryable, locationId: string): Promis
   // What needs ordering first (most urgent on top), then everything else by name.
   const rank = (i: ItemNeed) => (i.runsShort ? 0 : i.needQty > 0 ? 1 : 2);
   items.sort((a, b) => rank(a) - rank(b) || a.itemName.localeCompare(b.itemName));
-  return { items };
+  return { items, suppliers: Object.fromEntries(suppliers.map((s) => [s.id, { name: s.name, minimum: s.minimumOrder }])) };
 }
 
 /**

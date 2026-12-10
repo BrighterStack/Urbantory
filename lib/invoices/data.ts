@@ -47,6 +47,8 @@ const cleanDate = (d: string | null | undefined) => (d && DATE.test(d) && !Numbe
 export type NewInvoice = {
   read: InvoiceRead | null;
   file?: { name: string; contentType: string; bytes: Buffer } | null;
+  /** Set when the invoice arrived by email: a key that makes each attachment unique, the sender and the subject. */
+  email?: { key: string; from: string; subject: string } | null;
 };
 
 /** Stores an uploaded invoice (and what the reader saw, if anything), then runs the checks. */
@@ -55,9 +57,10 @@ export async function createInvoice(q: Queryable, locationId: string, input: New
   const id = (
     await rows<{ id: string }>(
       q,
-      `insert into invoice (location_id, source, status, supplier_name_read, invoice_number, invoice_date, subtotal, tax, total)
-       values ($1, 'upload', 'in_review', $2, $3, $4::date, $5, $6, $7) returning id`,
-      [locationId, r?.supplier_name ?? null, r?.invoice_number?.trim() || null, cleanDate(r?.invoice_date), r?.subtotal ?? null, r?.tax ?? null, r?.total ?? null],
+      `insert into invoice (location_id, source, status, supplier_name_read, invoice_number, invoice_date, subtotal, tax, total, inbound_key, email_from, email_subject)
+       values ($1, $8::public.invoice_source, 'in_review', $2, $3, $4::date, $5, $6, $7, $9, $10, $11) returning id`,
+      [locationId, r?.supplier_name ?? null, r?.invoice_number?.trim() || null, cleanDate(r?.invoice_date), r?.subtotal ?? null, r?.tax ?? null, r?.total ?? null,
+       input.email ? "email" : "upload", input.email?.key ?? null, input.email?.from ?? null, input.email?.subject ?? null],
     )
   )[0].id;
 

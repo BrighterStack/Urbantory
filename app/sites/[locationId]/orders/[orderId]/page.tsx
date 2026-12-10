@@ -2,30 +2,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteShell, buttonClass, cardClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { STATUS_LABEL, getOrder, type OrderDetail } from "@/lib/data";
+import { STATUS_LABEL, getOrder } from "@/lib/data";
+import { emailConfigured, isEmail } from "@/lib/email";
+import { orderLink, orderText } from "@/lib/order-message";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
-import { approveOrderAction, cancelOrderAction, markSentAction, updateOrderAction } from "../actions";
-
-/** The order written out as plain text, for the email or text message to the supplier. */
-function orderText(siteName: string, o: OrderDetail, link: string | null): string {
-  const lines = o.lines.map(
-    (l) => `${qty(l.qty)} x ${l.description}${l.code ? ` (${l.code})` : ""}${l.packDescription ? ` - ${l.packDescription}` : ""}`,
-  );
-  return [
-    `Order from ${siteName}`,
-    o.expectedDate ? `For delivery: ${o.expectedDate}` : null,
-    "",
-    ...lines,
-    o.notes ? `\nNote: ${o.notes}` : null,
-    "",
-    link ? `See and confirm this order: ${link}` : null,
-    link ? "" : null,
-    "Please confirm. Thank you.",
-  ]
-    .filter((line) => line !== null)
-    .join("\n");
-}
+import { approveOrderAction, cancelOrderAction, markSentAction, sendOrderEmailAction, updateOrderAction } from "../actions";
 
 export default sitePage(async function OrderPage({ params, searchParams }: PageProps<"/sites/[locationId]/orders/[orderId]">) {
   const { locationId, orderId } = await params;
@@ -34,10 +16,9 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
   const base = `/sites/${site.locationId}`;
   const canOrder = can(site, "buyer", "manager", "admin");
   // The supplier's link is built from the address this page was opened on.
-  const h = await headers();
-  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim();
-  const proto = (h.get("x-forwarded-proto") ?? "https").split(",")[0].trim();
-  const link = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? `${proto === "http" ? "http" : "https"}://${host}/o/${o.trackingToken}` : null;
+  const link = orderLink(await headers(), o.trackingToken);
+  // The app sends the email itself when the mail service is connected (never for a demo site).
+  const canSendHere = emailConfigured() && !site.isDemo && isEmail(o.supplierEmail);
   const body = orderText(site.name, o, link);
   const subject = `Order from ${site.name}`;
   const belowMinimum = o.supplierMinimum != null && o.total < o.supplierMinimum;
@@ -60,7 +41,15 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
       </p>
 
       {o.status === "sent" ? (
-        <p className="text-sm">{o.openedAt ? `The supplier opened the order link on ${o.openedAt}.` : "The supplier has not opened the order link yet."}</p>
+        <p className="text-sm">
+          {o.confirmedAt ? (
+            <span className="font-semibold text-green-700 dark:text-green-400">The supplier confirmed this order on {o.confirmedAt}.</span>
+          ) : o.openedAt ? (
+            `The supplier opened the order link on ${o.openedAt} but has not confirmed yet.`
+          ) : (
+            "The supplier has not opened the order link yet."
+          )}
+        </p>
       ) : null}
 
       {belowMinimum && o.status !== "received" && o.status !== "cancelled" ? (
@@ -128,8 +117,17 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
       {o.status === "approved" && canOrder ? (
         <section className={`${cardClass} flex flex-col gap-3`}>
           <h2 className="font-semibold">Send to the supplier</h2>
+          {canSendHere ? (
+            <form action={sendOrderEmailAction} className="flex flex-col gap-2">
+              {hidden}
+              <button type="submit" className={`${buttonClass} w-full`}>
+                Send by email to {o.supplierEmail}
+              </button>
+              <p className="text-sm opacity-70">The app sends it and marks the order as sent. Replies come to your own email address.</p>
+            </form>
+          ) : null}
           <p className="text-sm opacity-70">
-            This opens your own email or messages app with the order written out. After you send it, mark it as sent here.
+            {canSendHere ? "Or send it yourself: this" : "This"} opens your own email or messages app with the order written out. After you send it, mark it as sent here.
           </p>
           <div className="flex flex-wrap gap-2">
             {o.supplierEmail ? (

@@ -176,7 +176,14 @@ export type FoodCost = {
   pct: number | null;
   /** How many of the days have sales entered. The % is only reliable when all of them do. */
   salesDays: number;
-  movers: { name: string; supplierName: string; changePct: number; spend: number }[];
+  /** Price changes on posted invoices, biggest dollar effect first. effect = what the change added (or saved) on that line. */
+  movers: { name: string; supplierName: string; changePct: number; spend: number; effect: number }[];
+  /** What all the price changes together added to (or took off) the period's spend. */
+  priceEffect: number;
+  /** Food and drink spend by category, this period against the one before it, biggest change first. */
+  categories: { name: string; spend: number; before: number; change: number }[];
+  /** Food and drink spend in the period before this one, for comparison. */
+  foodCostBefore: number;
   topSpend: { name: string; costGroup: string; spend: number }[];
 };
 
@@ -210,14 +217,59 @@ export async function getFoodCost(q: Queryable, locationId: string, days = 14): 
 
   const movers = await rows<FoodCost["movers"][number]>(
     q,
-    `select it.name, s.name as "supplierName", il.price_change_pct::float8 as "changePct", il.line_total::float8 as spend
+    `select it.name, s.name as "supplierName", il.price_change_pct::float8 as "changePct", il.line_total::float8 as spend,
+            round(il.line_total - il.line_total / (1 + il.price_change_pct / 100.0), 2)::float8 as effect
      from invoice i join invoice_line il on il.invoice_id = i.id
      join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id join supplier s on s.id = i.supplier_id
      where i.location_id = $1 and i.status = 'posted' and il.price_change_pct is not null and il.price_change_pct <> 0
+       and il.price_change_pct > -100
        and coalesce(i.invoice_date, i.posted_at::date) >= current_date - ($2::int - 1)
-     order by abs(il.price_change_pct * il.line_total) desc limit 8`,
+     order by abs(il.line_total - il.line_total / (1 + il.price_change_pct / 100.0)) desc limit 8`,
     [locationId, span],
   );
+  const priceEffect = (
+    await rows<{ total: number }>(
+      q,
+      `select coalesce(sum(il.line_total - il.line_total / (1 + il.price_change_pct / 100.0)), 0)::float8 as total
+       from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
+       join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
+       where i.location_id = $1 and i.status = 'posted' and il.price_change_pct is not null and il.price_change_pct > -100
+         and it.cost_group in ('food', 'beverage')
+         and coalesce(i.invoice_date, i.posted_at::date) >= current_date - ($2::int - 1)`,
+      [locationId, span],
+    )
+  )[0].total;
+  // The same number of days just before this period, so a category that jumped stands out.
+  const categories = await rows<FoodCost["categories"][number]>(
+    q,
+    `select coalesce(nullif(trim(it.category), ''), 'No category') as name,
+            coalesce(sum(il.line_total - coalesce(il.credit_amount, 0)) filter (where d.day >= current_date - ($2::int - 1)), 0)::float8 as spend,
+            coalesce(sum(il.line_total - coalesce(il.credit_amount, 0)) filter (where d.day < current_date - ($2::int - 1)), 0)::float8 as before
+     from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
+     join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
+     cross join lateral (select coalesce(i.invoice_date, i.posted_at::date) as day) d
+     where i.location_id = $1 and i.status = 'posted' and it.cost_group in ('food', 'beverage')
+       and d.day >= current_date - (2 * $2::int - 1) and d.day <= current_date
+     group by 1`,
+    [locationId, span],
+  ).then((list) =>
+    list
+      .map((c) => ({ ...c, change: Math.round((c.spend - c.before) * 100) / 100 }))
+      .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+      .slice(0, 8),
+  );
+  const foodCostBefore = (
+    await rows<{ total: number }>(
+      q,
+      `select coalesce(sum(il.line_total - coalesce(il.credit_amount, 0)), 0)::float8 as total
+       from invoice i join invoice_line il on il.invoice_id = i.id and il.line_type = 'item'
+       join supplier_item si on si.id = il.supplier_item_id join item it on it.id = si.item_id
+       where i.location_id = $1 and i.status = 'posted' and it.cost_group in ('food', 'beverage')
+         and coalesce(i.invoice_date, i.posted_at::date) >= current_date - (2 * $2::int - 1)
+         and coalesce(i.invoice_date, i.posted_at::date) < current_date - ($2::int - 1)`,
+      [locationId, span],
+    )
+  )[0].total;
   const topSpend = await rows<FoodCost["topSpend"][number]>(
     q,
     `select it.name, it.cost_group::text as "costGroup", sum(il.line_total - coalesce(il.credit_amount, 0))::float8 as spend
@@ -235,6 +287,9 @@ export async function getFoodCost(q: Queryable, locationId: string, days = 14): 
     pct: costPercent(foodCost, sales),
     salesDays: withSales.length,
     movers,
+    priceEffect: Math.round(priceEffect * 100) / 100,
+    categories,
+    foodCostBefore,
     topSpend,
   };
 }

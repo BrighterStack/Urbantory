@@ -97,6 +97,48 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
           <section className="flex flex-col gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">What moved it</h2>
             {fc.movers.length === 0 && fc.topSpend.length === 0 ? <Empty>Nothing yet. This fills in as invoices are posted.</Empty> : null}
+            {fc.foodCost > 0 || fc.foodCostBefore > 0 ? (
+              <p className="text-sm">
+                Food and drink spend is <span className="font-semibold">{money(fc.foodCost)}</span>
+                {fc.foodCostBefore > 0 ? (
+                  <>
+                    , {fc.foodCost >= fc.foodCostBefore ? "up" : "down"} {money(Math.abs(fc.foodCost - fc.foodCostBefore))} on the {fc.days.length} days before
+                  </>
+                ) : null}
+                .{" "}
+                {Math.abs(fc.priceEffect) >= 0.01 ? (
+                  <>
+                    Price changes {fc.priceEffect > 0 ? "added" : "took off"} about{" "}
+                    <span className={`font-semibold ${fc.priceEffect > 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>{money(Math.abs(fc.priceEffect))}</span>; the rest is
+                    buying more or less.
+                  </>
+                ) : (
+                  "No prices changed, so any difference is buying more or less."
+                )}
+              </p>
+            ) : null}
+            {fc.categories.some((c) => c.change !== 0) ? (
+              <>
+                <h3 className="text-sm font-semibold opacity-70">By category, against the {fc.days.length} days before</h3>
+                <ul className="rows">
+                  {fc.categories.map((c) => (
+                    <li key={c.name} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <span>
+                        <span className="font-medium">{c.name}</span>
+                        <span className="block text-sm opacity-70">
+                          {money(c.spend)} now · {money(c.before)} before
+                        </span>
+                      </span>
+                      <span className={`font-semibold ${c.change > 0 ? "text-red-600 dark:text-red-400" : c.change < 0 ? "text-green-700 dark:text-green-400" : ""}`}>
+                        {c.change > 0 ? "+" : c.change < 0 ? "−" : ""}
+                        {money(Math.abs(c.change))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {fc.movers.length > 0 ? <h3 className="text-sm font-semibold opacity-70">Prices that changed</h3> : null}
             {fc.movers.length > 0 ? (
               <ul className={`${cardClass} flex flex-col divide-y divide-black/10 text-sm dark:divide-white/15`}>
                 {fc.movers.map((m, i) => (
@@ -107,7 +149,8 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
                     </span>
                     <span className={`font-semibold ${m.changePct > 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
                       {m.changePct > 0 ? "+" : ""}
-                      {m.changePct}%
+                      {m.changePct}% · {m.effect > 0 ? "+" : "−"}
+                      {money(Math.abs(m.effect))}
                     </span>
                   </li>
                 ))}

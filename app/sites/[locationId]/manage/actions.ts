@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
 import { cleanUnits } from "@/lib/data";
+import { isEmail } from "@/lib/email";
 import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, asUser, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
 
 // Every action: (1) the person must be signed in, (2) the input is checked, (3) the change runs
@@ -99,11 +100,15 @@ export async function saveSettingsAction(formData: FormData) {
     back(locationId, "error", "Enter the dollar amount above which an invoice needs a manager.");
   }
   if (jump != null && !(jump > 0 && jump <= 500)) back(locationId, "error", "The price alert % must be between 1 and 500.");
+  const reminderDays = number("invoiceReminderDays") ?? 2;
+  if (!(Number.isInteger(reminderDays) && reminderDays >= 1 && reminderDays <= 30)) back(locationId, "error", "The invoice reminder must be between 1 and 30 days.");
+  const inbox = String(formData.get("invoiceInboxEmail") ?? "").trim().toLowerCase();
+  if (inbox && !isEmail(inbox)) back(locationId, "error", "The invoice inbox address does not look like an email address.");
 
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")) }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")), invoiceReminderDays: reminderDays, invoiceInboxEmail: inbox || null }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));
