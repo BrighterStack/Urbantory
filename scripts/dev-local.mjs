@@ -3,7 +3,7 @@
 //   npm run dev:local   ->  http://localhost:3100
 // Data is synthetic and is gone when you stop it.
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
@@ -14,7 +14,15 @@ const APP_PORT = 3100;
 const TEST_USER = "119f75ed-bef6-4e84-9a70-a0bfc621081d";
 
 const root = process.cwd();
-const db = new PGlite();
+// With a folder (npm run dev:local -- <folder>, or LOCAL_DB_DIR) the app opens a database kept in
+// that folder instead of an empty one: the MarketMan dress rehearsal (trial/) leaves one behind.
+const kept = process.argv[2] || process.env.LOCAL_DB_DIR || "";
+if (kept && !existsSync(kept)) {
+  console.error(`No database folder at ${kept}. Run the trial first.`);
+  process.exit(1);
+}
+const db = kept ? new PGlite(kept) : new PGlite();
+if (!kept) {
 await db.exec(readFileSync(path.join(root, "db", "postgres-compat.sql"), "utf8"));
 const dir = path.join(root, "supabase", "migrations");
 for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
@@ -33,6 +41,7 @@ await db.exec(`
   from location l, unnest(array['counter','receiver','buyer','manager']) r
   on conflict do nothing;
 `);
+}
 
 const server = new PGLiteSocketServer({ db, port: DB_PORT, host: "127.0.0.1" });
 await server.start();

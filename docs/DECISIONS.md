@@ -325,3 +325,12 @@ Not built yet:
 
 - The invoice list opens on "To do" (anything still waiting on someone). Posted invoices are the archive, under "Posted"; duplicates and rejected have their own view.
 - Search looks at supplier, invoice number, product names and codes on the lines, and exact amounts. It can be narrowed by supplier and by invoice date. 50 per page.
+
+## 2026-12-10 — What the MarketMan rehearsal changed
+
+A week of Bun's real catalog and orders was replayed locally (`trial/`, data kept outside the repository). It found these, now fixed:
+
+- **Speed with a real catalog (about 1,400 items).** Security rules work out the person's locations once per query instead of once per row. The alert check works out deliveries once per run. The Items list is searched and paged in the database (100 a page). The New order sheet is built in two queries for all suppliers, shows what needs ordering, and anything else is added by searching.
+- **Catalog import.** Other systems' unit names are understood ("EA", "gal", "cs", "dz"...). A unit the location does not have is added when an admin imports, and refused with an explanation for anyone else. A supplier code that two different items share no longer refuses the whole file: the second product comes in without the code and is listed for a person to settle. New optional columns: Storage area (creates the area if a manager or admin imports) and On hand (becomes the item's first count only; never overwrites a real count).
+- **Matching invoice lines.** A supplier code is not trusted when the printed name is exactly a different product of the same supplier (old catalogs reuse codes). The line goes to a person and the answer is saved. Before this, such lines matched the wrong product and raised false "billed, not received" credits.
+- The rehearsal prints each real order as a PDF invoice and reads it with the app's own reader, so reading is tested for real. The reader's key is lent to the local run by Railway and never stored; every other Railway setting is dropped before the app code loads, so the rehearsal cannot reach the live database.

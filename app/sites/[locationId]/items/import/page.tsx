@@ -18,7 +18,7 @@ export default sitePage(async function ImportPage({ params, searchParams }: Page
             </p>
             <p>
               Needed columns: <b>Item</b>, <b>Cost group</b> (food, beverage, packaging or supplies) and <b>Count unit</b>. Optional: Category, Par, Min,
-              Supplier, Supplier code, Supplier description, Pack size, Units per pack, Price, Priced by (pack or weight).
+              Supplier, Supplier code, Supplier description, Pack size, Units per pack, Price, Priced by (pack or weight), Storage area, On hand (becomes the item&apos;s first count).
             </p>
             <p className="opacity-70">
               Items and suppliers already here are never overwritten. Rows that do not make sense are left out and explained, so you can fix the file and

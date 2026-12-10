@@ -54,6 +54,14 @@ type Extra = {
 export async function getOrderPlan(q: Queryable, locationId: string, supplierId: string): Promise<OrderPlan | null> {
   const supplier = await getSupplier(q, locationId, supplierId);
   if (!supplier) return null;
+  return (await buildPlans(q, locationId, [supplier], supplierId))[0] ?? null;
+}
+
+/**
+ * The plan for one supplier, or for all the given suppliers at once (supplierId null). Stock,
+ * usage and prices are read in two queries however many suppliers there are.
+ */
+async function buildPlans(q: Queryable, locationId: string, suppliers: Supplier[], supplierId: string | null): Promise<OrderPlan[]> {
 
   const clock = (
     await q.query(
@@ -62,8 +70,6 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
       [locationId],
     )
   ).rows[0] as { dow: number; time: string; date: string };
-  const schedule = deliverySchedule(supplier, clock);
-
   const sheet = await getOrderSheet(q, locationId, supplierId);
   const extras = (
     await q.query(
@@ -147,13 +153,15 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
        cross join span sp
        left join used u on u.item_id = si.item_id
        left join count_use cu on cu.item_id = si.item_id
-       where si.location_id = $1 and si.supplier_id = $2`,
+       where si.location_id = $1 and ($2::uuid is null or si.supplier_id = $2)`,
       [locationId, supplierId, clock.date, USAGE_WINDOW_DAYS, USAGE_MIN_DAYS, COUNT_USAGE_MIN_DAYS],
     )
   ).rows as Extra[];
   const extra = new Map(extras.map((e) => [e.supplierItemId, e]));
 
-  const lines: PlanLine[] = sheet.map((l) => {
+  return suppliers.map((supplier) => {
+  const schedule = deliverySchedule(supplier, clock);
+  const lines: PlanLine[] = sheet.filter((l) => l.supplierId === supplier.id).map((l) => {
     const e = extra.get(l.supplierItemId);
     // Counts say what actually went out (sold, wasted or given away); purchases are the fallback.
     const fromCounts = e?.countUsagePerDay != null && e.countUsagePerDay > 0 ? e.countUsagePerDay : null;
@@ -191,6 +199,7 @@ export async function getOrderPlan(q: Queryable, locationId: string, supplierId:
     };
   });
   return { supplier, schedule, lines };
+  });
 }
 
 // ---- One order sheet across every supplier -----------------------------------
@@ -242,9 +251,8 @@ export type OrderSheet = {
 export async function getOrderSheetAll(q: Queryable, locationId: string): Promise<OrderSheet> {
   const suppliers = (await listSuppliers(q, locationId)).filter((s) => s.active);
   const byItem = new Map<string, ItemNeed>();
-  for (const s of suppliers) {
-    const plan = await getOrderPlan(q, locationId, s.id);
-    if (!plan) continue;
+  for (const plan of await buildPlans(q, locationId, suppliers, null)) {
+    const s = plan.supplier;
     for (const l of plan.lines) {
       const item: ItemNeed = byItem.get(l.itemId) ?? {
         itemId: l.itemId,

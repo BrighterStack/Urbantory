@@ -23,7 +23,28 @@ export type ImportRow = {
   unitsPerPack: number | null;
   pricedBy: "pack" | "weight";
   price: number | null;
+  /** Storage area the item is kept in. A new name creates the area. */
+  area?: string | null;
+  /** Amount on the shelf now, in the count unit: becomes the item's opening count. Needs an area. */
+  onHand?: number | null;
 };
+
+/** Other systems' short names for the same count unit. */
+const UNIT_ALIASES: Record<string, string> = {
+  ea: "each", "ea.": "each", pc: "each", pcs: "each", piece: "each", pieces: "each", unit: "each", units: "each", ct: "each",
+  lbs: "lb", "lb.": "lb", pound: "lb", pounds: "lb", "#": "lb",
+  ounce: "oz", ounces: "oz", "oz.": "oz",
+  gal: "gallon", gallons: "gallon", "gal.": "gallon",
+  cs: "case", cases: "case", "cs.": "case",
+  dz: "dozen", doz: "dozen", "dz.": "dozen",
+  pk: "pack", packs: "pack", btl: "bottle", bottles: "bottle", bags: "bag", boxes: "box", bx: "box",
+  "fl oz": "fl-oz", floz: "fl-oz", "fl. oz": "fl-oz", liter: "l", litre: "l", liters: "l", lt: "l", ltr: "l",
+  kilo: "kg", kilogram: "kg", kgs: "kg", gram: "g", grams: "g", quart: "qt", quarts: "qt", pint: "pt", pints: "pt", milliliter: "ml",
+};
+export function countUnitName(raw: string): string {
+  const u = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return UNIT_ALIASES[u] ?? u;
+}
 export type ImportProblem = { line: number; message: string };
 export type ParsedImport = { rows: ImportRow[]; problems: ImportProblem[]; warnings: ImportProblem[]; unknownColumns: string[] };
 
@@ -40,6 +61,8 @@ const COLUMNS: Record<string, string[]> = {
   pack: ["pack", "pack size", "pack description", "purchase unit"],
   unitsPerPack: ["units per pack", "per pack", "pack qty", "pack quantity", "count units per pack"],
   price: ["price", "last price", "pack price", "cost", "purchase price"],
+  area: ["storage area", "area", "storage", "location", "shelf area"],
+  onHand: ["on hand", "onhand", "stock", "in stock", "opening stock", "stock count", "quantity on hand"],
   pricedBy: ["priced by", "price by"],
 };
 
@@ -113,7 +136,9 @@ export function parseCatalogImport(text: string, maxRows = 2000): ParsedImport {
     const get = (key: string) => (at[key] === undefined ? "" : (r[at[key]] ?? ""));
     const bad = (message: string) => result.problems.push({ line, message });
     const item = get("item");
-    const unit = get("unit").toLowerCase();
+    const unit = countUnitName(get("unit"));
+    const onHand = amount(get("onHand"));
+    const area = get("area") || null;
     const group = get("costGroup").toLowerCase();
     const par = amount(get("par"));
     const min = amount(get("min"));
@@ -127,6 +152,8 @@ export function parseCatalogImport(text: string, maxRows = 2000): ParsedImport {
     if (!unit) bad("No count unit (for example: each, lb, case).");
     if (!COST_GROUP_NAMES.includes(group as never)) bad(`Cost group "${get("costGroup")}" must be food, beverage, packaging or supplies.`);
     if (par === "bad" || min === "bad") bad("Par and minimum must be numbers.");
+    if (onHand === "bad") bad(`On hand "${get("onHand")}" is not a number.`);
+    if (typeof onHand === "number" && !area) result.warnings.push({ line, message: `${item}: the on-hand amount needs a storage area to be counted in, so it was left out.` });
     if (price === "bad") bad(`Price "${get("price")}" is not a number.`);
     if (per === "bad" || per === 0) bad(`Units per pack "${get("unitsPerPack")}" must be a number above 0.`);
 
@@ -157,11 +184,13 @@ export function parseCatalogImport(text: string, maxRows = 2000): ParsedImport {
       unitsPerPack: supplier ? unitsPerPack : null,
       pricedBy: by === "weight" || by === "lb" ? "weight" : "pack",
       price: price as number | null,
+      area,
+      onHand: area ? (onHand as number | null) : null,
     });
   });
   return result;
 }
 
 export const IMPORT_TEMPLATE =
-  "Item,Cost group,Category,Count unit,Par,Min,Supplier,Supplier code,Supplier description,Pack size,Units per pack,Price,Priced by\n" +
-  "Example Buns,food,Bakery,each,96,48,Example Bakery,BN-0412,Brioche bun 4in,8 x 12 EA,96,38.50,pack\n";
+  "Item,Cost group,Category,Count unit,Par,Min,Supplier,Supplier code,Supplier description,Pack size,Units per pack,Price,Priced by,Storage area,On hand\n" +
+  "Example Buns,food,Bakery,each,96,48,Example Bakery,BN-0412,Brioche bun 4in,8 x 12 EA,96,38.50,pack,Dry storage,120\n";

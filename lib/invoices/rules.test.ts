@@ -67,6 +67,18 @@ describe("matching a line to a supplier item", () => {
   it("does not strip a prefix the supplier is not known to use", () => {
     expect(matchLine({ code: "BAZCN201", description: null }, items, [], none)).toBeNull();
   });
+
+  it("does not trust a code when the printed name is exactly a different product", () => {
+    const two = [
+      { id: "tub", code: "MAYMTC30", description: "Example mayo tub 30 lb", packDescription: null },
+      { id: "bag", code: null, description: "Example mayo bag in box", packDescription: null },
+    ];
+    expect(matchLine({ code: "MAY-MTC30", description: "Example Mayo Tub 30 LB" }, two, [], none)).toEqual({ supplierItemId: "tub", how: "code" });
+    expect(matchLine({ code: "MAY-MTC30", description: "Example mayo, shipped" }, two, [], none)).toEqual({ supplierItemId: "tub", how: "code" });
+    expect(matchLine({ code: "MAY-MTC30", description: "EXAMPLE MAYO BAG IN BOX" }, two, [], none)).toBeNull();
+    const kept = new Map([[mappingKey("MAY-MTC30", "EXAMPLE MAYO BAG IN BOX"), "bag"]]);
+    expect(matchLine({ code: "MAY-MTC30", description: "EXAMPLE MAYO BAG IN BOX" }, two, [], kept)).toEqual({ supplierItemId: "bag", how: "saved" });
+  });
   it("uses a mapping a person saved earlier", () => {
     const saved = new Map([[mappingKey(null, "ROMAINE HRTS 12"), "c"]]);
     expect(matchLine({ code: null, description: "Romaine hrts 12" }, items, [], saved)).toEqual({ supplierItemId: "c", how: "saved" });

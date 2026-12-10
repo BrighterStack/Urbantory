@@ -69,7 +69,8 @@ export type MatchResult = { supplierItemId: string; how: "code" | "saved" | "nam
 
 /**
  * 1. normalized supplier code, 2. a mapping a person saved earlier, 3. exact name (+ pack size when both have one).
- * More than one candidate at any step is "not confident": the line goes to review.
+ * More than one candidate at any step is "not confident": the line goes to review. So does a code
+ * that points at one product while the printed name is exactly another's.
  */
 export function matchLine(
   line: { code: string | null; description: string | null; pack?: string | null },
@@ -85,7 +86,21 @@ export function matchLine(
   const hit = matchSupplierCode(line.code, byCode.keys(), prefixes);
   if (hit) {
     const ids = byCode.get(hit.code) ?? [];
-    return ids.length === 1 ? { supplierItemId: ids[0], how: "code" } : null;
+    if (ids.length !== 1) return null;
+    // The code says one product and the printed name is exactly another of this supplier's
+    // products: old catalogs reuse codes. Not confident, so a person decides (and the answer is saved).
+    const printed = normalizeDescription(line.description);
+    const owner = candidates.find((c) => c.id === ids[0]);
+    // "Exactly" allows for a long name cut short on the page: 20 or more characters that begin the other product's name and not this one's.
+    const names = (c: MatchCandidate) => {
+      const d = normalizeDescription(c.description);
+      return d === printed || (printed.length >= 20 && d.startsWith(printed));
+    };
+    if (printed && owner && !names(owner) && candidates.some((c) => c.id !== ids[0] && names(c))) {
+      const saved = savedMappings.get(mappingKey(line.code, line.description));
+      return saved && candidates.some((c) => c.id === saved) ? { supplierItemId: saved, how: "saved" } : null;
+    }
+    return { supplierItemId: ids[0], how: "code" };
   }
   const saved = savedMappings.get(mappingKey(line.code, line.description));
   if (saved && candidates.some((c) => c.id === saved)) return { supplierItemId: saved, how: "saved" };

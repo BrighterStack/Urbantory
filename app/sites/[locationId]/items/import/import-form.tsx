@@ -50,6 +50,19 @@ export function ImportForm({ locationId, template }: { locationId: string; templ
           Imported. {state.done.itemsAdded} new items ({state.done.itemsKept} already there and left alone), {state.done.suppliersAdded} new suppliers,{" "}
           {state.done.productsAdded} supplier products added and {state.done.productsUpdated} updated.
           {state.done.skipped ? ` ${state.done.skipped} rows were left out. They are listed below.` : ""} New items are marked &quot;not reviewed&quot; until someone checks them.
+          {state.done.unitsAdded?.length ? ` Count units added to this location: ${state.done.unitsAdded.join(", ")}.` : ""}
+          {state.done.areasAdded ? ` ${state.done.areasAdded} storage area${state.done.areasAdded === 1 ? "" : "s"} added.` : ""}
+          {state.done.openingCounts ? ` ${state.done.openingCounts} items given an opening count.` : ""}
+          {state.done.notes?.length ? (
+            <span className="mt-2 block">
+              <b>To check:</b>
+              {state.done.notes.slice(0, 50).map((n) => (
+                <span key={n} className="block">
+                  {n}
+                </span>
+              ))}
+            </span>
+          ) : null}
         </p>
       ) : null}
       {c ? (

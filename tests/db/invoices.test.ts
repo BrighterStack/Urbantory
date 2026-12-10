@@ -203,6 +203,28 @@ describe("invoice pipeline", () => {
     expect(inv.lines[0]).toMatchObject({ convertedQty: 96, threeWay: "ok", priceFlagged: false });
   });
 
+  it("a product listed twice in the catalog is not credited as never received", async () => {
+    // Old catalogs hold the same product twice. The door received one copy; the invoice's code matches the other.
+    const sauce = (await as(ids.buyerA, (q) => saveItem(q, ids.siteA, { name: "Test Sauce", costGroup: "food", units: [{ unit: "each", factor: 1 }], areaIds: [] })))!;
+    const sauceAgain = (await as(ids.buyerA, (q) => saveItem(q, ids.siteA, { name: "Test Sauce (old)", costGroup: "food", units: [{ unit: "each", factor: 1 }], areaIds: [] })))!;
+    const withCode = (await as(ids.buyerA, (q) => saveSupplierItem(q, ids.siteA, { itemId: sauce, supplierId, code: "SAU-12", description: "Test sauce 12 ct", unitsPerPack: 12, pricedBy: "pack", price: 30 })))!;
+    const noCode = (await as(ids.buyerA, (q) => saveSupplierItem(q, ids.siteA, { itemId: sauceAgain, supplierId, description: "TEST SAUCE 12 CT", unitsPerPack: 12, pricedBy: "pack", price: 30 })))!;
+    await as(receiverA, (q) =>
+      submitReceipt(q, ids.siteA, {
+        supplierId, orderId: null, userId: receiverA, receiverName: "Sam",
+        lines: [{ supplierItemId: noCode, orderLineId: null, qtyReceived: 3, weightLb: null, temperatureF: null, problem: null, note: "" }],
+      }),
+    );
+    const id = await as(ids.buyerA, (q) =>
+      createInvoice(q, ids.siteA, {
+        read: read({ invoice_number: "INV-4004", invoice_date: "2026-12-09", total: 120, lines: [{ type: "item", code: "SAU12", description: "Test sauce", pack: null, qty: 4, unit: "CS", unit_price: 30, line_total: 120 }] }),
+      }),
+    );
+    const inv = (await as(ids.buyerA, (q) => getInvoice(q, ids.siteA, id)))!;
+    // Matched to the coded copy, compared against the 3 cases received as its twin: one case to credit, not four.
+    expect(inv.lines[0]).toMatchObject({ supplierItemId: withCode, threeWay: "billed_more_than_received", creditQty: 1 });
+  });
+
   it("other sites and counters see nothing", async () => {
     expect(await as(ids.buyerB, (q) => listInvoices(q, ids.siteA))).toEqual([]);
     expect(await as(ids.buyerB, (q) => getInvoice(q, ids.siteA, invoiceId))).toBeNull();

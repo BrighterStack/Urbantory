@@ -303,9 +303,22 @@ export async function checkInvoice(
           pct = jump.pct;
           priceFlagged = jump.flagged;
           // Step 9: billed vs received.
-          const got = received.find((r) => r.supplierItemId === product.id);
+          // An old catalog can hold the same product twice (same item, or the very same description and
+          // pack). If the door received the twin, that is what this line is billing: comparing against
+          // "nothing received" would raise a credit for goods that did arrive.
+          const twin = received.some((r) => r.supplierItemId === product.id)
+            ? null
+            : products.find(
+                (o) =>
+                  o.id !== product.id &&
+                  Math.abs(o.unitsPerPack - product.unitsPerPack) <= product.unitsPerPack * 0.01 &&
+                  (o.itemId === product.itemId || normalizeDescription(o.description) === normalizeDescription(product.description)) &&
+                  received.some((r) => r.supplierItemId === o.id),
+              );
+          const receivedAs = twin?.id ?? product.id;
+          const got = received.find((r) => r.supplierItemId === receivedAs);
           const byWeight = product.isCatchWeight && got?.weight != null && got.weight > 0;
-          const remaining = left.get(product.id) ?? { packs: 0, weight: 0 };
+          const remaining = left.get(receivedAs) ?? { packs: 0, weight: 0 };
           const billedQty = byWeight ? convertedQty : convertedQty / product.unitsPerPack;
           const match = !inv.receiptId
             ? threeWayMatch({ billed: 0, received: null })
@@ -315,7 +328,7 @@ export async function checkInvoice(
           if (inv.receiptId) {
             if (byWeight) remaining.weight = Math.max(0, remaining.weight - billedQty);
             else remaining.packs = Math.max(0, remaining.packs - billedQty);
-            left.set(product.id, remaining);
+            left.set(receivedAs, remaining);
           }
           threeWay = match.status;
           if (match.creditQty > 0) {
@@ -617,7 +630,13 @@ export async function postInvoice(q: Queryable, locationId: string, invoiceId: s
         q,
         `update credit c set invoice_line_id = $1, amount = $2
          where c.id = (select c2.id from credit c2 join receipt_line rl on rl.id = c2.receipt_line_id
-                       where rl.receipt_id = $3 and rl.supplier_item_id = $4 and c2.invoice_line_id is null and c2.status <> 'void' limit 1)
+                       where rl.receipt_id = $3 and c2.invoice_line_id is null and c2.status <> 'void'
+                         and (rl.supplier_item_id = $4
+                              -- the same product listed twice in the catalog (see the twin rule in checkInvoice)
+                              or exists (select 1 from supplier_item a join supplier_item b on b.id = $4
+                                         where a.id = rl.supplier_item_id and abs(a.units_per_pack - b.units_per_pack) <= b.units_per_pack * 0.01
+                                           and (a.item_id = b.item_id or lower(btrim(a.description)) = lower(btrim(b.description)))))
+                       order by (rl.supplier_item_id = $4) desc limit 1)
          returning c.id`,
         [l.id, amount, inv.receiptId, l.supplierItemId],
       );

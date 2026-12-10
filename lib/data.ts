@@ -259,6 +259,44 @@ export type ItemRow = {
   supplierCount: number;
 };
 
+export const ITEM_PAGE_SIZE = 100;
+export type ItemFilter = { search?: string; group?: string; below?: boolean; page?: number };
+
+/** One page of the Items list, searched and filtered in the database so a big catalog stays quick. */
+export async function listItemsPage(q: Queryable, locationId: string, filter: ItemFilter = {}): Promise<{ items: ItemRow[]; matching: number; total: number }> {
+  const search = (filter.search ?? "").trim().toLowerCase();
+  const group = (COST_GROUPS as readonly string[]).includes(filter.group ?? "") ? filter.group! : null;
+  const page = Math.max(1, Math.floor(filter.page ?? 1));
+  const found = await rows<ItemRow & { matching: number; total: number }>(
+    q,
+    `${STOCK_CTE},
+     hit as (
+       select i.id, s.on_hand, s.on_order, s.counted
+       from item i join stock s on s.item_id = i.id
+       where i.location_id = $1
+         and ($2::text is null or i.cost_group::text = $2)
+         and (not $3::boolean or (i.active and s.counted and i.par is not null and s.on_hand + s.on_order < i.par))
+         and ($4 = '' or lower(i.name) like '%' || $4 || '%' or lower(coalesce(i.category, '')) like '%' || $4 || '%'
+              or exists (select 1 from supplier_item si join supplier sp on sp.id = si.supplier_id
+                         where si.item_id = i.id and (lower(si.description) like '%' || $4 || '%' or lower(coalesce(si.supplier_code, '')) like '%' || $4 || '%' or lower(sp.name) like '%' || $4 || '%')))
+     )
+     select i.id, i.name, i.cost_group::text as "costGroup", i.category,
+            (select u.unit from item_unit u where u.item_id = i.id and u.position = 1) as "baseUnit",
+            i.par::float8 as par, i.min::float8 as min, h.on_hand as "onHand", h.on_order as "onOrder", h.counted,
+            i.active, i.reviewed,
+            (select count(*)::int from supplier_item si where si.item_id = i.id and si.active) as "supplierCount",
+            (select count(*)::int from hit) as matching,
+            (select count(*)::int from item x where x.location_id = $1) as total
+     from hit h join item i on i.id = h.id
+     order by i.active desc, i.name
+     limit $5 offset $6`,
+    [locationId, group, filter.below === true, search.replace(/[%_\\]/g, ""), ITEM_PAGE_SIZE, (page - 1) * ITEM_PAGE_SIZE],
+  );
+  let total = found[0]?.total;
+  if (total === undefined) total = (await rows<{ n: number }>(q, `select count(*)::int as n from item where location_id = $1`, [locationId]))[0]?.n ?? 0;
+  return { items: found.map((f) => { const i: ItemRow & { matching?: number; total?: number } = { ...f }; delete i.matching; delete i.total; return i; }), matching: found[0]?.matching ?? 0, total };
+}
+
 export function listItems(q: Queryable, locationId: string): Promise<ItemRow[]> {
   return rows<ItemRow>(
     q,
@@ -733,6 +771,7 @@ export async function isWeeklyCountDay(q: Queryable, locationId: string): Promis
 // ---------------------------------------------------------------------------
 export type OrderSheetLine = {
   supplierItemId: string;
+  supplierId: string;
   itemId: string;
   itemName: string;
   description: string;
@@ -761,18 +800,19 @@ export function packCost(line: { pricedBy: "pack" | "weight"; lastPrice: number 
   return line.pricedBy === "weight" ? line.lastPrice * line.unitsPerPack : line.lastPrice;
 }
 
-export async function getOrderSheet(q: Queryable, locationId: string, supplierId: string): Promise<OrderSheetLine[]> {
+/** One supplier's products with stock levels, or every active supplier's when supplierId is null. */
+export async function getOrderSheet(q: Queryable, locationId: string, supplierId: string | null): Promise<OrderSheetLine[]> {
   const lines = await rows<Omit<OrderSheetLine, "suggested">>(
     q,
     `${STOCK_CTE}
-     select si.id as "supplierItemId", i.id as "itemId", i.name as "itemName", si.description, si.pack_description as "packDescription",
+     select si.id as "supplierItemId", si.supplier_id as "supplierId", i.id as "itemId", i.name as "itemName", si.description, si.pack_description as "packDescription",
             si.units_per_pack::float8 as "unitsPerPack", si.priced_by::text as "pricedBy", si.last_price::float8 as "lastPrice",
             (select u.unit from item_unit u where u.item_id = i.id and u.position = 1) as "baseUnit",
             i.par::float8 as par, s.on_hand as "onHand", s.on_order as "onOrder", s.counted
      from supplier_item si
      join item i on i.id = si.item_id and i.active
      join stock s on s.item_id = i.id
-     where si.location_id = $1 and si.supplier_id = $2 and si.active
+     where si.location_id = $1 and ($2::uuid is null or si.supplier_id = $2) and si.active
      order by i.name, si.description`,
     [locationId, supplierId],
   );
@@ -1444,7 +1484,20 @@ export async function getSiteSummary(q: Queryable, locationId: string): Promise<
 
 // ---- Catalog import ---------------------------------------------------------------------
 
-export type ImportSummary = { itemsAdded: number; itemsKept: number; suppliersAdded: number; productsAdded: number; productsUpdated: number };
+export type ImportSummary = {
+  itemsAdded: number;
+  itemsKept: number;
+  suppliersAdded: number;
+  productsAdded: number;
+  productsUpdated: number;
+  /** Count units the file used that were added to the location's list. */
+  unitsAdded?: string[];
+  areasAdded?: number;
+  /** Items given an opening count from the file's on-hand column. */
+  openingCounts?: number;
+  /** Things a person must look at: a product code two items share, an area that could not be made. */
+  notes?: string[];
+};
 
 /**
  * Adds a checked spreadsheet to the catalog. Items and suppliers are found by name and never
@@ -1463,11 +1516,18 @@ export async function importCatalog(q: Queryable, locationId: string, input: imp
     [locationId],
   );
   const seenItems = new Set<string>();
+  const notes: string[] = [];
 
   // Check the units up front, so a spreadsheet with an unknown unit is refused whole, not half imported.
   const allowedUnits = new Set(await listCountUnits(q, locationId));
   const unknownUnits = [...new Set(input.filter((r) => !items.has(key(r.item))).map((r) => r.unit.trim().toLowerCase()).filter((u) => !allowedUnits.has(u)))];
-  if (unknownUnits.length) {
+  // An admin's import adds the new units to the location's list. Anyone else is told to ask.
+  const addedUnits =
+    unknownUnits.length && unknownUnits.every((u) => /^[a-z0-9#][a-z0-9 .#-]{0,19}$/.test(u)) && allowedUnits.size + unknownUnits.length <= 40
+      ? (await q.query(`update location set count_units = count_units || $2::text[] where id = $1 returning id`, [locationId, unknownUnits])).rows.length > 0
+      : false;
+  if (addedUnits) summary.unitsAdded = unknownUnits;
+  if (unknownUnits.length && !addedUnits) {
     throw new UserError(`These count units are not on this location's list: ${unknownUnits.join(", ")}. Change them in the spreadsheet, or ask an admin to add them in Settings.`);
   }
 
@@ -1505,17 +1565,22 @@ export async function importCatalog(q: Queryable, locationId: string, input: imp
     }
     const code = normalizeSupplierCode(row.code);
     const description = row.description ?? row.item;
-    const existing = products.find(
+    let existing = products.find(
       (p) => p.supplierId === supplierId && (code ? p.code === code : p.itemId === itemId && key(p.description) === key(description)),
     );
-    if (existing && existing.itemId !== itemId) {
-      throw new UserError(`Line ${row.line}: code ${row.code} at ${row.supplier} already belongs to a different item. Fix the file or the catalog, then import again.`);
+    // Two different items cannot share one supplier code: an invoice with that code could not say
+    // which was delivered. The row still comes in, without the code, and is listed for a person.
+    const owner = existing && existing.itemId !== itemId ? existing.description : null;
+    const clash = owner != null;
+    if (clash) {
+      notes.push(`Line ${row.line}: code ${row.code} at ${row.supplier} already belongs to "${owner}". "${description}" was imported without a code. Check which one the code is for.`);
+      existing = products.find((p) => p.supplierId === supplierId && p.itemId === itemId && key(p.description) === key(description));
     }
     const id = await saveSupplierItem(q, locationId, {
       id: existing?.id ?? null,
       itemId,
       supplierId,
-      code: row.code,
+      code: clash ? null : row.code,
       description,
       packDescription: row.pack,
       unitsPerPack: row.unitsPerPack,
@@ -1525,10 +1590,64 @@ export async function importCatalog(q: Queryable, locationId: string, input: imp
     if (!id) throw new UserError("Only a buyer, manager or admin can import the catalog.");
     if (existing) summary.productsUpdated += 1;
     else {
-      products.push({ id, supplierId, itemId, code, description });
+      products.push({ id, supplierId, itemId, code: clash ? null : code, description });
       summary.productsAdded += 1;
     }
   }
+
+  // Where things are kept, and what is on the shelf today.
+  const placed = input.filter((r) => r.area && r.area.trim());
+  if (placed.length) {
+    const areas = new Map((await listAreas(q, locationId)).map((a) => [key(a.name), a.id]));
+    // Asked up front: a refused write would undo the whole import.
+    const may = (await rows<{ areas: boolean; count: boolean }>(
+      q,
+      `select app.has_role($1, '{manager,admin}'::public.app_role[]) as areas, app.has_role($1, '{counter,manager,admin}'::public.app_role[]) as count`,
+      [locationId],
+    ))[0] ?? { areas: false, count: false };
+    let next = areas.size;
+    const opening = new Map<string, Map<string, { unit: string; qty: number }>>();
+    const done = new Set<string>();
+    for (const row of placed) {
+      const name = row.area!.trim().slice(0, 60);
+      let areaId = areas.get(key(name));
+      if (!areaId) {
+        next += 1;
+        const made = may.areas ? await rows<{ id: string }>(q, `insert into storage_area (location_id, name, sort_order) values ($1, $2, $3) returning id`, [locationId, name, next]) : [];
+        if (!made[0]) {
+          if (!notes.includes(`Storage area "${name}" is new and only a manager or admin can add it. Its items were imported without an area.`)) notes.push(`Storage area "${name}" is new and only a manager or admin can add it. Its items were imported without an area.`);
+          continue;
+        }
+        areaId = made[0].id;
+        areas.set(key(name), areaId);
+        summary.areasAdded = (summary.areasAdded ?? 0) + 1;
+      }
+      const itemId = items.get(key(row.item))!;
+      if (done.has(`${itemId}|${areaId}`)) continue;
+      done.add(`${itemId}|${areaId}`);
+      await q.query(`insert into item_storage (location_id, item_id, storage_area_id) values ($1, $2, $3) on conflict do nothing`, [locationId, itemId, areaId]);
+      if (row.onHand != null) opening.set(areaId, (opening.get(areaId) ?? new Map()).set(itemId, { unit: row.unit.trim().toLowerCase(), qty: row.onHand }));
+    }
+    // An on-hand figure only ever becomes an item's first count. Anything already counted keeps its real count.
+    const user = (await rows<{ id: string | null }>(q, `select auth.uid() as id`))[0]?.id;
+    for (const [areaId, lines] of opening) {
+      const counted = new Set(
+        (await rows<{ id: string }>(q, `select distinct l.item_id as id from stock_count_line l where l.location_id = $1 and l.storage_area_id = $2`, [locationId, areaId])).map((r) => r.id),
+      );
+      const units = new Map(
+        (await rows<{ id: string; unit: string }>(q, `select u.item_id as id, u.unit from item_unit u where u.location_id = $1 and u.position = 1 and u.item_id = any($2::uuid[])`, [locationId, [...lines.keys()]])).map((r) => [r.id, r.unit]),
+      );
+      const entries = [...lines].filter(([id]) => !counted.has(id) && units.has(id)).map(([itemId, l]) => ({ itemId, qty: { [units.get(itemId)!]: l.qty } }));
+      if (entries.length === 0 || !user) continue;
+      if (!may.count) {
+        if (!notes.includes("On-hand amounts were left out: only a counter, manager or admin can record a count.")) notes.push("On-hand amounts were left out: only a counter, manager or admin can record a count.");
+        continue;
+      }
+      const saved = await submitCount(q, locationId, { areaId, userId: user, clientId: crypto.randomUUID(), entries });
+      summary.openingCounts = (summary.openingCounts ?? 0) + saved.lines;
+    }
+  }
+  if (notes.length) summary.notes = notes;
   return summary;
 }
 
