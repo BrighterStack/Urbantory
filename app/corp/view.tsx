@@ -67,6 +67,15 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                 </Link>
               ))}
               <div className="my-1 border-t border-line" />
+              {!corp.demo ? (
+                <Link href="/corp/connections" className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
+                  <Icon name="manage" className="h-5 w-5 text-muted" />
+                  <span className="flex flex-col leading-tight">
+                    Connections
+                    <span className="text-xs text-muted">API keys and scheduled jobs</span>
+                  </span>
+                </Link>
+              ) : null}
               <Link href={corp.demo ? "/" : "/demo"} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-black/5 dark:hover:bg-white/10">
                 <Icon name="grid" className="h-5 w-5 text-muted" />
                 {corp.demo ? "Leave demo mode" : "Demo mode"}

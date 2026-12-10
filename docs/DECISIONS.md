@@ -287,3 +287,20 @@ Not built yet:
 - **Food cost "what moved it"** now says how many dollars price changes added, and shows spend by category against the same number of days before.
 - **The item-first order sheet** shows a running total per supplier and warns when one is below that supplier's minimum.
 - Not done, on purpose: linking recipes to Toast modifiers (undecided) and a month-end sign-off step (not needed).
+
+## 2026-12-10 — Connections screen (API keys in the app) and visible scheduled jobs
+
+- Jack asked for a place in the app to add API keys. This changes the earlier rule "secrets only in Railway variables" for the Resend and BUN OS keys only. How it is kept safe:
+  - Only a **group admin** (an admin of every real location) can open the Connections screen or change anything on it.
+  - A key is **encrypted** (AES-256-GCM) before it is stored. The unlocking key (`APP_SECRETS_KEY`) is a Railway variable, so the database alone gives nothing away.
+  - A saved key is **never shown again**; the screen shows its last 4 characters. Signed-in people cannot read the table at all, only the server can.
+  - Each value is checked on the way in; anything that looks like a Supabase key is refused as a BUN OS key.
+  - Who set or removed which key, and when, is recorded (never the value).
+  - A value saved in the app wins over a Railway variable of the same name. The database password, the BUN OS sign-in key and the Anthropic key stay in Railway only.
+- **Scheduled jobs** are listed on the same screen with their schedule, last run and result, and a Run now button. The server starts them itself every 15 minutes; no outside scheduler.
+- Test buttons: send a test email to yourself, and send a test alert to BUN OS.
+
+## 2026-12-10 — Alerts screen and tables
+
+- Alerts are grouped (Deliveries, Stock, Invoices and prices) with a count bar on top, an icon colored by urgency, one main action and a Done button per row. Dealt-with alerts fold away at the bottom.
+- Where a record has several fields per line, it is shown as a real table with a header row (class `sheet`), not as a stack of forms. First uses: "Where you buy it" on an item (editable in place, with price per count unit and the cheapest marked) and the products on a supplier page.

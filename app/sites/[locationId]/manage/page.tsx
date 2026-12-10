@@ -117,6 +117,15 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
 
           <section className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Site settings</h2>
+            {!site.isDemo ? (
+              <p className="text-sm">
+                API keys (email, BUN OS) and scheduled jobs are for the whole group:{" "}
+                <Link href="/corp/connections" className="font-medium underline">
+                  open Connections
+                </Link>
+                .
+              </p>
+            ) : null}
             <form action={renameSiteAction} className={`${cardClass} flex flex-col gap-3`}>
               <input type="hidden" name="locationId" value={site.locationId} />
               <label className="flex flex-col gap-1 text-sm font-medium">

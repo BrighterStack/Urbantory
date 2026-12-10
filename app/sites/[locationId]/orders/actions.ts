@@ -70,7 +70,7 @@ export async function sendOrderEmailAction(form: FormData) {
   const orderId = text(form, "orderId");
   const path = `/sites/${locationId}/orders/${orderId}`;
   const fail = (message: string): never => redirect(withNotice(path, "error", message));
-  if (!emailConfigured()) fail("Email sending is not set up yet. Use your own email app below.");
+  if (!(await emailConfigured())) fail("Email sending is not set up yet. Use your own email app below.");
 
   const found = await act(locationId, path, async (q, user) => {
     const site = await getSite(q, locationId);

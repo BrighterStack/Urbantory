@@ -1,16 +1,18 @@
 import { after, NextResponse } from "next/server";
 import { inboundConfigured, parseReceived, takeInEmail, verifyWebhook } from "@/lib/inbound";
+import { getSetting } from "@/lib/settings";
 
 // The mail service (Resend) calls this when a supplier emails a site's invoice address.
 // There is no sign-in here, so the signature on the call is the gate: without a valid one,
 // nothing is read and nothing is stored.
 export async function POST(request: Request) {
-  if (!inboundConfigured()) return NextResponse.json({ error: "Not set up." }, { status: 503 });
+  const secret = await getSetting("RESEND_WEBHOOK_SECRET");
+  if (!secret || !(await inboundConfigured())) return NextResponse.json({ error: "Not set up." }, { status: 503 });
   // The signature covers the exact bytes sent, so the body is read as text before parsing.
   const raw = await request.text();
   if (raw.length > 1_000_000) return NextResponse.json({ error: "Too large." }, { status: 413 });
   const ok = verifyWebhook(
-    process.env.RESEND_WEBHOOK_SECRET!.trim(),
+    secret,
     { id: request.headers.get("svix-id"), timestamp: request.headers.get("svix-timestamp"), signature: request.headers.get("svix-signature") },
     raw,
   );

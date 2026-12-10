@@ -169,30 +169,48 @@ export default sitePage(async function SupplierPage({
           {products.length === 0 ? (
             <Empty>None yet. Open an item and add this supplier under &quot;Where you buy it&quot;.</Empty>
           ) : null}
-          <ul className="rows">
-            {products.map((p) => (
-              <li key={p.id}>
-                <Link href={`${base}/items/${p.itemId}`} className={`${cardClass} flex flex-col gap-1 hover:bg-black/5 dark:hover:bg-white/10 ${p.active ? "" : "opacity-50"}`}>
-                  <span className="font-medium">{p.itemName}</span>
-                  <span className="text-sm opacity-70">
-                    {p.description}
-                    {p.code ? ` · code ${p.code}` : ""}
-                    {p.packDescription ? ` · ${p.packDescription}` : ""} · {qty(p.unitsPerPack)} per pack ·{" "}
-                    {money(p.lastPrice)}
-                    {p.pricedBy === "weight" ? " per lb" : " per pack"}
-                  </span>
-                  {lastOrdered.get(p.id) ? (
-                    <span className="text-sm opacity-70">
-                      {lastOrdered.get(p.id)!.lastOrder
-                        ? `Last ordered ${lastOrdered.get(p.id)!.lastOrder!.date}: ${qty(lastOrdered.get(p.id)!.lastOrder!.qty)} pack${lastOrdered.get(p.id)!.lastOrder!.qty === 1 ? "" : "s"}`
-                        : "Never ordered"}
-                      {lastOrdered.get(p.id)!.counted ? ` · ${qty(lastOrdered.get(p.id)!.onHand)} on hand` : ""}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {products.length > 0 ? (
+            <div className="sheet-wrap">
+              <table className="sheet min-w-[40rem]">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Their description</th>
+                    <th>Code</th>
+                    <th>Pack</th>
+                    <th className="num">Price</th>
+                    <th>Last ordered</th>
+                    <th className="num">On hand</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((p) => {
+                    const last = lastOrdered.get(p.id);
+                    return (
+                      <tr key={p.id} className={p.active ? "" : "off"}>
+                        <td className="text font-medium">
+                          <Link href={`${base}/items/${p.itemId}`} className="hover:underline">
+                            {p.itemName}
+                          </Link>
+                        </td>
+                        <td className="text">{p.description}</td>
+                        <td className="text whitespace-nowrap">{p.code ?? "—"}</td>
+                        <td className="text whitespace-nowrap">{p.packDescription ?? `${qty(p.unitsPerPack)} per pack`}</td>
+                        <td className="text num whitespace-nowrap">
+                          {money(p.lastPrice)}
+                          <span className="text-muted">{p.pricedBy === "weight" ? " /lb" : ""}</span>
+                        </td>
+                        <td className="text whitespace-nowrap">
+                          {last?.lastOrder ? `${last.lastOrder.date} · ${qty(last.lastOrder.qty)} pack${last.lastOrder.qty === 1 ? "" : "s"}` : last ? "Never" : "—"}
+                        </td>
+                        <td className="text num">{last?.counted ? qty(last.onHand) : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </SiteShell>

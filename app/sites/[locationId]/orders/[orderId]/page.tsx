@@ -18,7 +18,7 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
   // The supplier's link is built from the address this page was opened on.
   const link = orderLink(await headers(), o.trackingToken);
   // The app sends the email itself when the mail service is connected (never for a demo site).
-  const canSendHere = emailConfigured() && !site.isDemo && isEmail(o.supplierEmail);
+  const canSendHere = (await emailConfigured()) && !site.isDemo && isEmail(o.supplierEmail);
   const body = orderText(site.name, o, link);
   const subject = `Order from ${site.name}`;
   const belowMinimum = o.supplierMinimum != null && o.total < o.supplierMinimum;

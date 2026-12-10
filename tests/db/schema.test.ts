@@ -20,7 +20,7 @@ describe("security: who can see and change what", () => {
     const res = await db.query<{ table_name: string }>(`
       select t.table_name from information_schema.tables t
       where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
-        and t.table_name not in ('entity', 'location')
+        and t.table_name not in ('entity', 'location', 'app_setting', 'app_setting_log', 'job_run') -- the last three are for the whole group
         and not exists (
           select 1 from information_schema.columns c
           where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'location_id')`);

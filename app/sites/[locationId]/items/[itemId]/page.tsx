@@ -1,7 +1,7 @@
 import { KeepTyped } from "@/components/keep-typed";
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { COST_GROUPS, comparePrices, getItem, listAreas, listCountUnits, listSuppliers, type SupplierItem } from "@/lib/data";
+import { COST_GROUPS, comparePrices, getItem, listAreas, listCountUnits, listSuppliers } from "@/lib/data";
 import { can } from "@/lib/db";
 import { loadSite } from "@/lib/site";
 import { saveItemAction, saveSupplierItemAction } from "../actions";
@@ -146,113 +146,148 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
         <section className="flex flex-col gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Where you buy it</h2>
           {item.supplierItems.length === 0 ? <Empty>No supplier yet. Add one below so this item can be ordered.</Empty> : null}
-          {item.supplierItems.map((si) =>
-            canEdit ? (
-              <SupplierItemForm key={si.id} locationId={site.locationId} itemId={item.id} baseUnit={baseUnit} suppliers={suppliers} current={si} />
-            ) : (
-              <div key={si.id} className={cardClass}>
-                <div className="font-medium">{si.supplierName}</div>
-                <div className="text-sm opacity-70">
-                  {si.description}
-                  {si.code ? ` · code ${si.code}` : ""} · {qty(si.unitsPerPack)} {baseUnit} per pack · {money(si.lastPrice)}
-                  {si.pricedBy === "weight" ? " per lb" : " per pack"}
-                </div>
-              </div>
-            ),
-          )}
-          {canEdit && suppliers.length > 0 ? (
-            <SupplierItemForm locationId={site.locationId} itemId={item.id} baseUnit={baseUnit} suppliers={suppliers} current={null} />
-          ) : null}
           {canEdit && suppliers.length === 0 ? <p className="text-sm opacity-70">Add a supplier first.</p> : null}
-          {prices.length > 1 ? (
-            <div className={`${cardClass} flex flex-col gap-2`}>
-              <h3 className="font-semibold">Price per {baseUnit}</h3>
-              <ul className="flex flex-col gap-1 text-sm">
-                {prices.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3">
-                    <span>
-                      {p.supplierName} <span className="opacity-70">· {p.description}</span>
-                    </span>
-                    <span className={p.cheapest ? "font-semibold text-green-700 dark:text-green-400" : ""}>
-                      {money(Math.round(p.perUnit * 10000) / 10000)}
-                      {p.cheapest ? " · cheapest" : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+          {item.supplierItems.length > 0 || (canEdit && suppliers.length > 0) ? (
+            <div className="sheet-wrap">
+              <table className="sheet min-w-[46rem]">
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>Their description</th>
+                    <th>Code</th>
+                    <th>Pack as written</th>
+                    <th className="num">{baseUnit} / pack</th>
+                    <th className="num">Price</th>
+                    <th>Per</th>
+                    <th className="num">Per {baseUnit}</th>
+                    {canEdit ? <th>Buying</th> : null}
+                    {canEdit ? <th /> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {item.supplierItems.map((si) => {
+                    const per = prices.find((p) => p.id === si.id);
+                    const perUnit = per ? (
+                      <span className={per.cheapest && prices.length > 1 ? "font-semibold text-green-700 dark:text-green-400" : ""}>
+                        {money(Math.round(per.perUnit * 10000) / 10000)}
+                        {per.cheapest && prices.length > 1 ? " ✓" : ""}
+                      </span>
+                    ) : (
+                      "—"
+                    );
+                    const f = `si-${si.id}`;
+                    return canEdit ? (
+                      <tr key={si.id} className={si.active ? "" : "off"}>
+                        <td className="text font-medium whitespace-nowrap">{si.supplierName}</td>
+                        <td>
+                          <input form={f} name="description" required maxLength={200} defaultValue={si.description} aria-label="Supplier's description" />
+                        </td>
+                        <td className="w-28">
+                          <input form={f} name="code" maxLength={60} defaultValue={si.code ?? ""} aria-label="Supplier's code" />
+                        </td>
+                        <td className="w-32">
+                          <input form={f} name="packDescription" maxLength={60} defaultValue={si.packDescription ?? ""} aria-label="Pack size as written" />
+                        </td>
+                        <td className="num w-24">
+                          <input form={f} name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required defaultValue={si.unitsPerPack} aria-label={`How many ${baseUnit} in one pack`} />
+                        </td>
+                        <td className="num w-24">
+                          <input form={f} name="price" type="number" inputMode="decimal" min="0" step="0.0001" defaultValue={si.lastPrice ?? ""} aria-label="Price" />
+                        </td>
+                        <td className="w-24">
+                          <select form={f} name="pricedBy" defaultValue={si.pricedBy} aria-label="Price is">
+                            <option value="pack">pack</option>
+                            <option value="weight">lb</option>
+                          </select>
+                        </td>
+                        <td className="text num whitespace-nowrap">{perUnit}</td>
+                        <td className="text text-center">
+                          <input form={f} type="checkbox" name="active" defaultChecked={si.active} aria-label="Still buying this" />
+                        </td>
+                        <td className="text">
+                          <form id={f} action={saveSupplierItemAction}>
+                            <input type="hidden" name="locationId" value={site.locationId} />
+                            <input type="hidden" name="itemId" value={item.id} />
+                            <input type="hidden" name="id" value={si.id} />
+                            <input type="hidden" name="supplierId" value={si.supplierId} />
+                            <button type="submit" className={secondaryButtonClass}>
+                              Save
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr key={si.id} className={si.active ? "" : "off"}>
+                        <td className="text font-medium whitespace-nowrap">{si.supplierName}</td>
+                        <td className="text">{si.description}</td>
+                        <td className="text">{si.code ?? "—"}</td>
+                        <td className="text">{si.packDescription ?? "—"}</td>
+                        <td className="text num">{qty(si.unitsPerPack)}</td>
+                        <td className="text num">{money(si.lastPrice)}</td>
+                        <td className="text">{si.pricedBy === "weight" ? "lb" : "pack"}</td>
+                        <td className="text num whitespace-nowrap">{perUnit}</td>
+                      </tr>
+                    );
+                  })}
+                  {canEdit && suppliers.length > 0 ? (
+                    <tr className="new">
+                      <td>
+                        <select form="si-new" name="supplierId" required aria-label="Supplier" defaultValue="">
+                          <option value="" disabled>
+                            Add a supplier…
+                          </option>
+                          {suppliers.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <input form="si-new" name="description" required maxLength={200} placeholder="As on their invoice" aria-label="Supplier's description" />
+                      </td>
+                      <td className="w-28">
+                        <input form="si-new" name="code" maxLength={60} placeholder="Code" aria-label="Supplier's code" />
+                      </td>
+                      <td className="w-32">
+                        <input form="si-new" name="packDescription" maxLength={60} placeholder="6 x 5 LB" aria-label="Pack size as written" />
+                      </td>
+                      <td className="num w-24">
+                        <input form="si-new" name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required placeholder="30" aria-label={`How many ${baseUnit} in one pack`} />
+                      </td>
+                      <td className="num w-24">
+                        <input form="si-new" name="price" type="number" inputMode="decimal" min="0" step="0.0001" placeholder="0.00" aria-label="Price" />
+                      </td>
+                      <td className="w-24">
+                        <select form="si-new" name="pricedBy" defaultValue="pack" aria-label="Price is">
+                          <option value="pack">pack</option>
+                          <option value="weight">lb</option>
+                        </select>
+                      </td>
+                      <td />
+                      <td />
+                      <td className="text">
+                        <form id="si-new" action={saveSupplierItemAction}>
+                          <input type="hidden" name="locationId" value={site.locationId} />
+                          <input type="hidden" name="itemId" value={item.id} />
+                          <button type="submit" className={`${buttonClass} px-3 py-1.5 text-[13px]`}>
+                            Add
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
             </div>
+          ) : null}
+          {canEdit ? (
+            <p className="text-xs text-muted">
+              “{baseUnit} / pack” turns the supplier&apos;s packs into your count unit. “Per {baseUnit}” compares suppliers fairly, whatever their pack size; ✓ marks the cheapest.
+            </p>
           ) : null}
         </section>
       ) : null}
     </SiteShell>
   );
 });
-
-function SupplierItemForm({
-  locationId,
-  itemId,
-  baseUnit,
-  suppliers,
-  current,
-}: {
-  locationId: string;
-  itemId: string;
-  baseUnit: string;
-  suppliers: { id: string; name: string }[];
-  current: SupplierItem | null;
-}) {
-  return (
-    <form action={saveSupplierItemAction} className={`${cardClass} flex flex-col gap-3 ${current && !current.active ? "opacity-60" : ""}`}>
-      <h3 className="font-medium">{current ? current.supplierName : "Add a supplier for this item"}</h3>
-      <input type="hidden" name="locationId" value={locationId} />
-      <input type="hidden" name="itemId" value={itemId} />
-      {current ? <input type="hidden" name="id" value={current.id} /> : null}
-      {current ? (
-        <input type="hidden" name="supplierId" value={current.supplierId} />
-      ) : (
-        <Field label="Supplier">
-          <select name="supplierId" required className={inputClass}>
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <Field label="Supplier's description">
-        <input name="description" required maxLength={200} defaultValue={current?.description ?? ""} className={inputClass} />
-      </Field>
-      <div className="flex gap-2">
-        <Field label="Supplier's code">
-          <input name="code" maxLength={60} defaultValue={current?.code ?? ""} className={inputClass} />
-        </Field>
-        <Field label="Pack size as written">
-          <input name="packDescription" maxLength={60} defaultValue={current?.packDescription ?? ""} placeholder="6 x 5 LB" className={inputClass} />
-        </Field>
-      </div>
-      <Field label={`How many ${baseUnit} in one pack`} hint="Used to turn packs into your count unit.">
-        <input name="unitsPerPack" type="number" inputMode="decimal" min="0" step="any" required defaultValue={current?.unitsPerPack ?? ""} className={inputClass} />
-      </Field>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Price ($)">
-          <input name="price" type="number" inputMode="decimal" min="0" step="0.0001" defaultValue={current?.lastPrice ?? ""} className={inputClass} />
-        </Field>
-        <Field label="Price is">
-          <select name="pricedBy" defaultValue={current?.pricedBy ?? "pack"} className={inputClass}>
-            <option value="pack">per pack</option>
-            <option value="weight">per lb</option>
-          </select>
-        </Field>
-      </div>
-      {current ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="active" defaultChecked={current.active} className="size-5" /> Still buying this
-        </label>
-      ) : null}
-      <button type="submit" className={current ? secondaryButtonClass : buttonClass}>
-        {current ? "Save" : "Add supplier"}
-      </button>
-    </form>
-  );
-}

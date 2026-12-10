@@ -47,6 +47,11 @@ const next = spawn(process.execPath, [path.join(root, "node_modules", "next", "d
     DATABASE_POOL_MAX: "1", // the in-memory database handles one conversation at a time
     LOCAL_TEST_USER_ID: TEST_USER,
     ANTHROPIC_API_KEY: "",
+    // A throwaway unlocking key, so the Connections screen can be tried. Never used anywhere real.
+    APP_SECRETS_KEY: Buffer.alloc(32, 7).toString("base64"),
+    RESEND_API_KEY: "",
+    RESEND_WEBHOOK_SECRET: "",
+    BUNOS_API_KEY: "",
   },
 });
 const stop = async () => {

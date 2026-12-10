@@ -3,6 +3,7 @@ import { asServer, type Queryable } from "./db";
 import { createInvoice } from "./invoices/data";
 import { readInvoice, readerConfigured } from "./invoices/read";
 import { claimRead } from "./read-cap";
+import { getSetting } from "./settings";
 import { MAX_READABLE_BYTES, readableType } from "./upload";
 
 // Invoices that arrive by email. Suppliers email a site's invoice address; the mail service
@@ -10,8 +11,8 @@ import { MAX_READABLE_BYTES, readableType } from "./upload";
 // Nothing in an email is trusted: the supplier is worked out from the invoice itself, never
 // from the sender, and only PDFs and photos that pass the same checks as an upload are kept.
 
-export function inboundConfigured(): boolean {
-  return !!process.env.RESEND_WEBHOOK_SECRET?.trim() && !!process.env.RESEND_API_KEY?.trim();
+export async function inboundConfigured(): Promise<boolean> {
+  return !!(await getSetting("RESEND_WEBHOOK_SECRET")) && !!(await getSetting("RESEND_API_KEY"));
 }
 
 /**
@@ -88,7 +89,7 @@ type Attachment = { id: string; filename: string; contentType: string; size: num
 
 async function listAttachments(emailId: string): Promise<Attachment[]> {
   const res = await fetch(`https://api.resend.com/emails/receiving/${emailId}/attachments?limit=20`, {
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY?.trim()}` },
+    headers: { Authorization: `Bearer ${await getSetting("RESEND_API_KEY")}` },
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new Error(`attachment list failed (${res.status})`);

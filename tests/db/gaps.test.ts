@@ -4,7 +4,8 @@ import { confirmSupplierOrder, getOrder, markOrderSent, openSupplierOrder } from
 import { withUser, type Queryable } from "@/lib/db";
 import { bareAddress, parseReceived, takeInEmail, verifyWebhook } from "@/lib/inbound";
 import { listAlerts, raiseDueAlerts } from "@/lib/invoices/data";
-import { deliverAlerts, raiseAllDueAlerts } from "@/lib/jobs";
+import { deliverAlerts, listJobs, raiseAllDueAlerts, runJob } from "@/lib/jobs";
+import { SETTINGS, clearSetting, getSetting, isGroupAdmin, listSettings, saveSetting, seal, unseal } from "@/lib/settings";
 import { orderText } from "@/lib/order-message";
 import { getOrderSheetAll } from "@/lib/order-plan";
 import { getFoodCost } from "@/lib/recipes/data";
@@ -192,5 +193,80 @@ describe("the order sheet and food cost extras", () => {
     expect(fc.priceEffect).toBe(25); // 125 now would have been 100 at the old price
     expect(fc.movers[0]).toMatchObject({ name: "Test Buns", changePct: 25, effect: 25 });
     expect(fc.categories).toEqual([{ name: "Bakery", spend: 125, before: 100, change: 25 }]);
+  });
+});
+
+describe("connections: keys saved in the app", () => {
+  const key = Buffer.alloc(32, 9);
+  const made = "re_" + "x".repeat(20) + "9z8y";
+
+  it("a value is locked with the app's key, bound to its name, and cannot be read with another key", () => {
+    const sealed = seal("RESEND_API_KEY", made, key);
+    expect(sealed.includes(Buffer.from(made))).toBe(false);
+    expect(unseal("RESEND_API_KEY", sealed, key)).toBe(made);
+    expect(unseal("BUNOS_API_KEY", sealed, key)).toBeNull(); // moved under another name
+    expect(unseal("RESEND_API_KEY", sealed, Buffer.alloc(32, 1))).toBeNull(); // wrong key
+    const bent = Buffer.from(sealed);
+    bent[bent.length - 1] ^= 1;
+    expect(unseal("RESEND_API_KEY", bent, key)).toBeNull(); // tampered with
+  });
+
+  it("each kind of value is checked, and a Supabase key is refused as a BUN OS key", () => {
+    const check = (name: string, v: string) => SETTINGS.find((s) => s.name === name)!.check(v);
+    expect(check("RESEND_API_KEY", made)).toBeNull();
+    expect(check("RESEND_API_KEY", "sk_wrong")).toBeTruthy();
+    expect(check("ORDERS_FROM_EMAIL", "orders@example.test")).toBeNull();
+    expect(check("BUNOS_API_URL", "http://example.test/alerts")).toBeTruthy();
+    expect(check("BUNOS_API_URL", "https://example.test/alerts")).toBeNull();
+    expect(check("BUNOS_API_KEY", "eyJhbGciOiJIUzI1NiJ9.made-up-token-value")).toBeTruthy();
+    expect(check("BUNOS_API_KEY", "sb_secret_made_up_value_0000")).toBeTruthy();
+  });
+
+  it("only an admin of every real location is a group admin", async () => {
+    expect(await withUser(conn, ids.managerA, (q) => isGroupAdmin(q))).toBe(false);
+    await conn.query(`insert into user_role (location_id, user_id, role) select id, $1, 'admin' from location where not is_demo on conflict do nothing`, [ids.managerA]);
+    expect(await withUser(conn, ids.managerA, (q) => isGroupAdmin(q))).toBe(true);
+    expect(await withUser(conn, ids.buyerA, (q) => isGroupAdmin(q))).toBe(false);
+  });
+
+  it("saved, shown only as its last 4 characters, used, then removed; signed-in people can never read the table", async () => {
+    process.env.APP_SECRETS_KEY = key.toString("base64");
+    try {
+      expect(await saveSetting(conn, ids.managerA, "RESEND_API_KEY", "not-a-key")).toBeTruthy();
+      expect(await saveSetting(conn, ids.managerA, "RESEND_API_KEY", `  ${made} `)).toBeNull();
+      const row = (await conn.query(`select sealed, hint from app_setting where name = 'RESEND_API_KEY'`)).rows[0];
+      expect(Buffer.from(row.sealed).includes(Buffer.from(made))).toBe(false);
+      expect(row.hint).toBe("…9z8y");
+      const shown = (await listSettings(conn)).find((s) => s.name === "RESEND_API_KEY")!;
+      expect(shown).toMatchObject({ source: "app", shown: "…9z8y" });
+      expect(JSON.stringify(await listSettings(conn))).not.toContain(made);
+      expect(await getSetting("RESEND_API_KEY", conn)).toBe(made);
+
+      // Even a group admin cannot read or change it directly; only the server can.
+      await expect(withUser(conn, ids.managerA, (q) => q.query(`select * from app_setting`))).rejects.toThrow();
+      await expect(withUser(conn, ids.managerA, (q) => q.query(`delete from app_setting`))).rejects.toThrow();
+      await expect(withUser(conn, ids.managerA, (q) => q.query(`select * from job_run`))).rejects.toThrow();
+
+      await clearSetting(conn, ids.managerA, "RESEND_API_KEY");
+      expect(await getSetting("RESEND_API_KEY", conn)).toBeNull();
+      const log = (await conn.query(`select action from app_setting_log where name = 'RESEND_API_KEY' order by id`)).rows.map((r) => r.action);
+      expect(log).toEqual(["set", "cleared"]);
+    } finally {
+      delete process.env.APP_SECRETS_KEY;
+    }
+  });
+});
+
+describe("scheduled jobs are recorded", () => {
+  it("each run leaves a line saying what it did, and the list shows the latest", async () => {
+    expect((await listJobs(conn)).every((j) => j.lastRun === null)).toBe(true);
+    const a = await runJob(conn, "alerts");
+    expect(a.ok).toBe(true);
+    expect(a.detail).toMatch(/^Checked \d+ locations?; \d+ new alerts?\.$/);
+    const b = await runJob(conn, "bunos", ids.managerA);
+    expect(b).toEqual({ ok: true, detail: "BUN OS is not connected yet, so nothing was sent." });
+    const jobs = await listJobs(conn);
+    expect(jobs.find((j) => j.name === "alerts")).toMatchObject({ lastOk: true, byHand: false, runsToday: 1 });
+    expect(jobs.find((j) => j.name === "bunos")).toMatchObject({ lastOk: true, byHand: true });
   });
 });

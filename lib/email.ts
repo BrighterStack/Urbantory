@@ -1,9 +1,12 @@
-// Sending email through Resend (https://resend.com). Server only. The key lives in Railway
-// variables, never in the repo. Without RESEND_API_KEY and ORDERS_FROM_EMAIL nothing is sent and
-// the screens fall back to opening the person's own email app.
+import { getSetting } from "./settings";
 
-export function emailConfigured(): boolean {
-  return !!process.env.RESEND_API_KEY?.trim() && !!process.env.ORDERS_FROM_EMAIL?.trim();
+// Sending email through Resend (https://resend.com). Server only. The key is saved on the
+// Connections screen (encrypted) or in a Railway variable, never in the repo. Without
+// RESEND_API_KEY and ORDERS_FROM_EMAIL nothing is sent and the screens fall back to opening
+// the person's own email app.
+
+export async function emailConfigured(): Promise<boolean> {
+  return !!(await getSetting("RESEND_API_KEY")) && !!(await getSetting("ORDERS_FROM_EMAIL"));
 }
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
@@ -25,8 +28,8 @@ export type OutgoingEmail = {
 
 /** Sends one email. Returns the mail service's id for it, or throws with a plain reason. */
 export async function sendEmail(mail: OutgoingEmail): Promise<string> {
-  const key = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.ORDERS_FROM_EMAIL?.trim();
+  const key = await getSetting("RESEND_API_KEY");
+  const from = await getSetting("ORDERS_FROM_EMAIL");
   if (!key || !from) throw new Error("Email sending is not set up.");
   if (!isEmail(mail.to)) throw new Error("That email address does not look right.");
   const name = (mail.fromName ?? "").replace(/[<>"\r\n]/g, "").trim().slice(0, 80);
