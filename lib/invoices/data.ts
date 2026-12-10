@@ -650,8 +650,60 @@ export type InvoiceListRow = {
   createdAt: string;
 };
 
-export function listInvoices(q: Queryable, locationId: string, search = ""): Promise<InvoiceListRow[]> {
-  const like = `%${search.trim().replace(/[%_\\]/g, "")}%`;
+/** Which invoices to list. "todo" is everything still waiting on someone; "posted" is the archive. */
+export const INVOICE_VIEWS = ["todo", "posted", "set_aside", "all"] as const;
+export type InvoiceView = (typeof INVOICE_VIEWS)[number];
+export const INVOICE_PAGE_SIZE = 50;
+
+export type InvoiceFilter = {
+  /** Words to look for: supplier, invoice number, a product or code on a line, or an amount such as 104.78. */
+  search?: string;
+  view?: InvoiceView;
+  supplierId?: string | null;
+  /** Invoice dates, YYYY-MM-DD. An invoice with no date read yet is matched by the day it was added. */
+  from?: string | null;
+  to?: string | null;
+  page?: number;
+};
+
+const VIEW_STATUSES: Record<InvoiceView, string[] | null> = {
+  todo: ["received", "in_review", "held", "ready"],
+  posted: ["posted"],
+  set_aside: ["duplicate", "rejected"],
+  all: null,
+};
+
+function invoiceWhere(locationId: string, f: InvoiceFilter): { where: string; values: unknown[] } {
+  const term = (f.search ?? "").trim().replace(/[%_\\]/g, "").slice(0, 80);
+  const amount = /^\$?\d{1,7}(\.\d{1,2})?$/.test(term) ? Number(term.replace("$", "")) : null;
+  const supplier = f.supplierId && /^[0-9a-f-]{36}$/i.test(f.supplierId) ? f.supplierId : null;
+  return {
+    where: `i.location_id = $1
+       and ($2::text[] is null or i.status::text = any($2))
+       and ($3::uuid is null or i.supplier_id = $3)
+       and ($4::date is null or coalesce(i.invoice_date, i.created_at::date) >= $4)
+       and ($5::date is null or coalesce(i.invoice_date, i.created_at::date) <= $5)
+       and ($6 = '' or coalesce(s.name, i.supplier_name_read, '') ilike '%' || $6 || '%'
+            or coalesce(i.invoice_number, '') ilike '%' || $6 || '%'
+            or ($7::numeric is not null and i.total = $7)
+            or exists (select 1 from invoice_line il
+                         left join supplier_item si on si.id = il.supplier_item_id
+                         left join item it on it.id = si.item_id
+                        where il.invoice_id = i.id
+                          and (coalesce(il.raw_description, '') ilike '%' || $6 || '%' or coalesce(il.raw_code, '') ilike '%' || $6 || '%'
+                               or coalesce(it.name, '') ilike '%' || $6 || '%' or ($7::numeric is not null and il.line_total = $7))))`,
+    values: [locationId, VIEW_STATUSES[f.view ?? "all"], supplier, cleanDate(f.from), cleanDate(f.to), term, amount],
+  };
+}
+
+/**
+ * Invoices for the list, newest first (what needs attention first in the to-do view), one page at
+ * a time. A plain string is taken as a search across every invoice.
+ */
+export function listInvoices(q: Queryable, locationId: string, filter: InvoiceFilter | string = {}): Promise<InvoiceListRow[]> {
+  const f = typeof filter === "string" ? { search: filter } : filter;
+  const { where, values } = invoiceWhere(locationId, f);
+  const page = Math.max(1, Math.floor(f.page ?? 1));
   return rows<InvoiceListRow>(
     q,
     `select i.id, i.status::text as status, coalesce(s.name, i.supplier_name_read) as "supplierName", i.invoice_number as "invoiceNumber",
@@ -660,13 +712,33 @@ export function listInvoices(q: Queryable, locationId: string, search = ""): Pro
             (select count(*)::int from invoice_line il where il.invoice_id = i.id
               and (il.price_flagged or il.three_way in ('billed_not_received', 'billed_more_than_received'))) as "flagCount"
      from invoice i left join supplier s on s.id = i.supplier_id
-     where i.location_id = $1
-       and ($2 = '%%' or coalesce(s.name, i.supplier_name_read, '') ilike $2 or coalesce(i.invoice_number, '') ilike $2)
-     order by case i.status when 'held' then 0 when 'in_review' then 0 when 'duplicate' then 1 when 'ready' then 2 else 3 end,
-              i.created_at desc
-     limit 200`,
-    [locationId, like],
+     where ${where}
+     order by case i.status when 'held' then 0 when 'in_review' then 0 when 'duplicate' then 1 when 'ready' then 2 when 'received' then 2 else 3 end,
+              coalesce(i.invoice_date, i.created_at::date) desc, i.created_at desc
+     limit ${INVOICE_PAGE_SIZE} offset $8`,
+    [...values, (page - 1) * INVOICE_PAGE_SIZE],
   );
+}
+
+export type InvoiceCounts = { matching: number; total: number; todo: number; posted: number; setAside: number };
+
+/** How many invoices match the filter and what they add up to, plus the size of each view for the tabs. */
+export async function countInvoices(q: Queryable, locationId: string, filter: InvoiceFilter = {}): Promise<InvoiceCounts> {
+  const { where, values } = invoiceWhere(locationId, filter);
+  const m = (await rows<{ matching: number; total: number }>(
+    q,
+    `select count(*)::int as matching, coalesce(sum(i.total), 0)::float8 as total from invoice i left join supplier s on s.id = i.supplier_id where ${where}`,
+    values,
+  ))[0];
+  const v = (await rows<{ todo: number; posted: number; setAside: number }>(
+    q,
+    `select count(*) filter (where status in ('received', 'in_review', 'held', 'ready'))::int as todo,
+            count(*) filter (where status = 'posted')::int as posted,
+            count(*) filter (where status in ('duplicate', 'rejected'))::int as "setAside"
+     from invoice where location_id = $1`,
+    [locationId],
+  ))[0];
+  return { ...m, ...v };
 }
 
 export type InvoiceLineView = {

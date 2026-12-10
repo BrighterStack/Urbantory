@@ -320,3 +320,8 @@ Not built yet:
 
 - Items, storage areas, credits, recipe ingredients, people and roles, and invoice lines are now tables with columns (the same "sheet" look as the item page), with an add row in the table instead of a separate form card. On a phone the table scrolls sideways.
 - Month-end sign-off and locking of counts was removed from the app at Jack's request. Counts are daily and weekly only. The database still understands a locked count (nothing was dropped), but no screen creates one.
+
+## 2026-12-10 — Invoice search and archive
+
+- The invoice list opens on "To do" (anything still waiting on someone). Posted invoices are the archive, under "Posted"; duplicates and rejected have their own view.
+- Search looks at supplier, invoice number, product names and codes on the lines, and exact amounts. It can be narrowed by supplier and by invoice date. 50 per page.

@@ -9,6 +9,7 @@ import {
   listAlerts,
   listCredits,
   listInvoices,
+  countInvoices,
   postInvoice,
   rejectInvoice,
   resolveAlert,
@@ -207,5 +208,21 @@ describe("invoice pipeline", () => {
     expect(await as(ids.buyerB, (q) => getInvoice(q, ids.siteA, invoiceId))).toBeNull();
     await expect(as(ids.counterA, (q) => createInvoice(q, ids.siteA, { read: read({ invoice_number: "Z1" }) }))).rejects.toThrow(/row-level security/);
     expect((await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, "northside"))).length).toBeGreaterThan(0);
+    // The archive: filter by view, supplier and date; search reaches into the lines and amounts.
+    const all = await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { view: "all" }));
+    const counts = await as(ids.buyerA, (q) => countInvoices(q, ids.siteA, { view: "all" }));
+    expect(counts.matching).toBe(all.length);
+    expect(counts.todo + counts.posted + counts.setAside).toBe(all.length);
+    const posted = await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { view: "posted" }));
+    expect(posted.every((i) => i.status === "posted")).toBe(true);
+    expect(posted.length).toBe(counts.posted);
+    const line = (await conn.query(`select il.raw_description as d, il.line_total::float8 as t from invoice_line il where il.location_id = $1 and il.raw_description is not null limit 1`, [ids.siteA])).rows[0] as { d: string; t: number };
+    expect((await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { search: String(line.d).slice(0, 6) }))).length).toBeGreaterThan(0);
+    expect((await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { search: Number(line.t).toFixed(2) }))).length).toBeGreaterThan(0);
+    expect(await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { search: "zzz-no-such-thing" }))).toEqual([]);
+    expect(await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { from: "2099-01-01" }))).toEqual([]);
+    expect((await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { to: "2099-01-01", supplierId: "not-an-id" }))).length).toBe(all.length);
+    expect(await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { supplierId: "00000000-0000-0000-0000-00000000dead" }))).toEqual([]);
+    expect(await as(ids.buyerA, (q) => listInvoices(q, ids.siteA, { view: "all", page: 99 }))).toEqual([]);
   });
 });
