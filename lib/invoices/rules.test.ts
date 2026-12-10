@@ -5,6 +5,7 @@ import {
   isDuplicate,
   mappingKey,
   matchLine,
+  matchSupplierName,
   needsApproval,
   priceJump,
   threeWayMatch,
@@ -194,5 +195,37 @@ describe("closest existing products for an unmatched line", () => {
     expect(closestProducts("Nitrile gloves large", catalog)).toEqual([]);
     expect(closestProducts(null, catalog)).toEqual([]);
     expect(closestProducts("12 24 48", catalog)).toEqual([]);
+  });
+});
+
+describe("which supplier sent the invoice", () => {
+  const suppliers = [
+    { id: "rl", name: "RL Example Goods Dist. INC" },
+    { id: "kl", name: "EXAMPLELINE DISTRIBUTION" },
+    { id: "kt", name: "Exampletilla" },
+    { id: "cw", name: "EXAMPLE WARE" },
+    { id: "bb", name: "Corner Poultry", invoiceNames: ["Bbexamplechickenllc"] },
+  ];
+  it("ignores spaces, punctuation and company words", () => {
+    expect(matchSupplierName("R & L Example Goods Dist INC", suppliers)).toBe("rl");
+    expect(matchSupplierName("Exampleline LLC", suppliers)).toBe("kl");
+    expect(matchSupplierName("ExampleWare", suppliers)).toBe("cw");
+  });
+  it("uses a printed name a person matched before", () => {
+    expect(matchSupplierName("BBEXAMPLECHICKENLLC", suppliers)).toBe("bb");
+  });
+  it("does not guess when unsure", () => {
+    expect(matchSupplierName("Example", suppliers)).toBeNull();
+    expect(matchSupplierName("Somebody Else Foods", suppliers)).toBeNull();
+    expect(matchSupplierName(null, suppliers)).toBeNull();
+  });
+});
+
+describe("units suppliers bill in", () => {
+  const flour = { unitsPerPack: 50, itemUnits: [{ unit: "lb", factor: 1 }] };
+  it("a bag is a pack, and a piece of something counted by weight is the pack", () => {
+    expect(convertToBase(2, "BG", flour)).toBe(100);
+    expect(convertToBase(1, "PC", { unitsPerPack: 6, itemUnits: [{ unit: "lb", factor: 1 }] })).toBe(6);
+    expect(convertToBase(3, "EA", { unitsPerPack: 24, itemUnits: [{ unit: "each", factor: 1 }] })).toBe(3);
   });
 });

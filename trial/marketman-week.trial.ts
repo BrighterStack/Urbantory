@@ -526,7 +526,8 @@ it.skipIf(!DIR)("replays a real week from MarketMan", async () => {
   if (existsSync(realDir) && ocr.on) {
     for (const name of readdirSync(realDir).filter((f) => /\.(pdf|jpe?g|png|webp)$/i.test(f)).sort()) {
       const bytes = readFileSync(path.join(realDir, name));
-      const type = readableType("", bytes);
+      const ext = name.toLowerCase().split(".").pop() ?? "";
+      const type = readableType(ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg", bytes);
       if (!type) {
         real.push(`${name}: not a PDF or photo the reader accepts.`);
         continue;

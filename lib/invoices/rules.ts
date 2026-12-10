@@ -42,6 +42,38 @@ export function normalizeDescription(s: string | null): string {
   return (s ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 }
 
+// ---- Step 2: which supplier sent it ------------------------------------------
+
+const COMPANY_WORDS = new Set(["LLC", "INC", "CORP", "CO", "COMPANY", "LTD", "THE", "DISTRIBUTION", "DISTRIBUTORS", "DISTRIBUTOR", "DIST", "SALES", "WHOLESALE"]);
+const coreName = (s: string) => normalizeDescription(s).split(" ").filter((w) => !COMPANY_WORDS.has(w)).join("");
+
+/**
+ * The supplier whose name is printed on the invoice, or null when it is not clear. In order:
+ * a printed name a person matched before, the same name, the same name ignoring spaces,
+ * punctuation and company words ("R & L Goods Dist INC" = "RL Goods Dist. INC"), then one name
+ * inside the other. More than one supplier at any step means a person chooses.
+ */
+export function matchSupplierName(printed: string | null, suppliers: { id: string; name: string; invoiceNames?: string[] }[]): string | null {
+  const want = normalizeDescription(printed);
+  if (!want) return null;
+  const one = (hits: { id: string }[]) => (hits.length === 1 ? hits[0].id : null);
+  const core = coreName(want);
+  const steps: ((s: { name: string; invoiceNames?: string[] }) => boolean)[] = [
+    (s) => (s.invoiceNames ?? []).some((n) => normalizeDescription(n) === want),
+    (s) => normalizeDescription(s.name) === want,
+    (s) => core.length >= 4 && coreName(s.name) === core,
+    (s) => {
+      const have = normalizeDescription(s.name);
+      return have.length >= 4 && (want.includes(have) || have.includes(want));
+    },
+  ];
+  for (const step of steps) {
+    const hits = suppliers.filter(step);
+    if (hits.length) return one(hits);
+  }
+  return null;
+}
+
 /**
  * For a line nothing matched: the existing products whose names look most alike, best first.
  * Suggestions only. A person still chooses; nothing is matched or created from this.
@@ -121,7 +153,7 @@ export function mappingKey(code: string | null, description: string | null): str
 
 // ---- Step 7: convert units --------------------------------------------------
 
-const PACK_WORDS = new Set(["CASE", "CASES", "CS", "CA", "CSE", "PACK", "PK", "PKG", "BOX", "BX", "BAG", "CTN", "CARTON"]);
+const PACK_WORDS = new Set(["CASE", "CASES", "CS", "CA", "CSE", "PACK", "PK", "PKG", "BOX", "BX", "BAG", "BAGS", "BG", "SACK", "SK", "CTN", "CARTON", "TUB", "PAIL", "JUG", "DRUM"]);
 const UNIT_ALIASES: Record<string, string> = {
   EA: "EACH", EACH: "EACH", PC: "EACH", PCS: "EACH", PIECE: "EACH", CT: "EACH", UNIT: "EACH",
   LB: "LB", LBS: "LB", POUND: "LB", POUNDS: "LB", "#": "LB",
@@ -156,6 +188,8 @@ export function convertToBase(qty: number | null, unit: string | null, t: Conver
   if (u === "DOZEN" && baseUnit === "EACH") return round(qty * 12);
   if (u === "LB" && baseUnit === "OZ") return round(qty * 16);
   if (u === "OZ" && baseUnit === "LB") return round(qty / 16);
+  // Billed by the piece for something not counted by the piece (a 6 lb tub billed as "1 PC"): the piece is the pack.
+  if (u === "EACH" && baseUnit !== "EACH") return t.unitsPerPack > 0 ? round(qty * t.unitsPerPack) : null;
   return null;
 }
 

@@ -8,6 +8,7 @@ import {
   isDuplicate,
   mappingKey,
   matchLine,
+  matchSupplierName,
   needsApproval,
   normalizeDescription,
   priceJump,
@@ -172,16 +173,23 @@ export async function checkInvoice(
   // Step 2: identify the supplier. A person's choice wins; otherwise go by what the invoice itself says.
   if (chosenSupplierId) {
     const ok = await rows(q, `select 1 from supplier where location_id = $1 and id = $2`, [locationId, chosenSupplierId]);
-    if (ok.length) inv.supplierId = chosenSupplierId;
+    if (ok.length) {
+      inv.supplierId = chosenSupplierId;
+      // Remember how this supplier prints its name, so the next invoice is recognised without asking.
+      const printed = inv.supplierNameRead?.trim().slice(0, 120);
+      if (printed) {
+        await q.query(
+          `update supplier set invoice_names = invoice_names || $3::text
+           where location_id = $1 and id = $2 and cardinality(invoice_names) < 20
+             and lower(name) <> lower($3) and not (lower($3) = any (select lower(n) from unnest(invoice_names) n))`,
+          [locationId, chosenSupplierId, printed],
+        );
+      }
+    }
   }
   if (!inv.supplierId && inv.supplierNameRead) {
-    const want = normalizeDescription(inv.supplierNameRead);
-    const suppliers = await rows<{ id: string; name: string }>(q, `select id, name from supplier where location_id = $1 and active`, [locationId]);
-    const hits = suppliers.filter((s) => {
-      const have = normalizeDescription(s.name);
-      return have === want || (have.length >= 4 && (want.includes(have) || have.includes(want)));
-    });
-    if (hits.length === 1) inv.supplierId = hits[0].id;
+    const suppliers = await rows<{ id: string; name: string; invoiceNames: string[] }>(q, `select id, name, invoice_names as "invoiceNames" from supplier where location_id = $1 and active`, [locationId]);
+    inv.supplierId = matchSupplierName(inv.supplierNameRead, suppliers);
   }
   if (!inv.supplierId) issues.push("Choose the supplier.");
 
