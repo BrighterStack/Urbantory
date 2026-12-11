@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE_OPTIONS, readBunosAuthConfig } from "./rules";
 
@@ -10,6 +11,10 @@ import { SESSION_COOKIE_OPTIONS, readBunosAuthConfig } from "./rules";
 export async function createBunosClient() {
   // Read the cookies first, so Next.js always treats callers as per-request (never a saved page).
   const cookieStore = await cookies();
+  // The sign-in client reads the clock (to see whether the session has run out). Say so, so that
+  // when Next.js prepares a page ahead of a click it waits for the real request instead of
+  // running the check early and logging an error. On a real request this returns at once.
+  await io();
   const config = readBunosAuthConfig();
   if (!config) return null;
 

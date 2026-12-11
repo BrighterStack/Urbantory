@@ -11,7 +11,7 @@ export type CorpSite = SiteOverview & {
   /** Margin and spend are only loaded where the person buys or manages. */
   money: { marginPct: number | null; dishes: number; foodCost: number } | null;
 };
-export type CorpAlert = { id: string; type: string; locationId: string; locationName: string; brand: "bun" | "bao"; createdAt: string };
+export type CorpAlert = { id: string; type: string; payload: Record<string, unknown>; locationId: string; locationName: string; brand: "bun" | "bao"; createdAt: string };
 export type CorpInvoice = { id: string; status: string; supplierName: string | null; invoiceNumber: string | null; total: number | null; locationId: string; locationName: string; brand: "bun" | "bao" };
 export type CorpOrder = { id: string; supplierName: string; locationId: string; locationName: string; brand: "bun" | "bao"; createdAt: string };
 export type CorpView = {
@@ -49,7 +49,7 @@ export async function getCorpView(q: Queryable, demo = false): Promise<CorpView>
 
   const alerts = (
     await q.query(
-      `select a.id, a.type::text as type, l.id as "locationId", l.name as "locationName", l.brand,
+      `select a.id, a.type::text as type, a.payload, l.id as "locationId", l.name as "locationName", l.brand,
               to_char(a.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt"
        from alert a join location l on l.id = a.location_id and l.active and l.is_demo = $1
        where a.resolved_at is null order by a.created_at desc limit 30`,

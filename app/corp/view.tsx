@@ -4,6 +4,7 @@ import { DemoBanner, money } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { CorpView as Corp } from "@/lib/corp";
 import { ALERT_TITLE, INVOICE_STATUS_LABEL, type InvoiceStatus } from "@/lib/invoices/data";
+import { alertSubject, describeAlert } from "@/lib/alert-text";
 
 // The corp view: the whole group on one screen. Location views are one tap away.
 
@@ -168,7 +169,13 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
               <li key={a.id}>
                 <Link href={`/sites/${a.locationId}/alerts`} className={row}>
                   <Icon name="alerts" className="h-5 w-5 text-red-600 dark:text-red-400" />
-                  <span className="min-w-0 flex-1 truncate font-medium">{ALERT_TITLE[a.type] ?? a.type}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium">
+                      {ALERT_TITLE[a.type] ?? a.type}
+                      {alertSubject(a) ? <span className="font-normal text-muted"> · {alertSubject(a)}</span> : null}
+                    </span>
+                    {describeAlert(a) ? <span className="text-xs text-muted">{describeAlert(a)}</span> : null}
+                  </span>
                   <Place name={a.locationName} brand={a.brand} />
                   <span className="shrink-0 text-xs text-muted">{a.createdAt}</span>
                 </Link>
