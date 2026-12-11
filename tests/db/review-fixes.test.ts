@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getCountSheet, listWalkOrder, saveWalkOrder, updateOrderLines, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
+import { getCountSheet, listWalkOrder, saveWalkOrder, updateOrderLines, editOrder, createOrder, getOrder, listAreas, listItems, markOrderSent, saveArea, saveItem, saveSupplier, saveSupplierItem, submitCount, submitReceipt } from "@/lib/data";
 import { getSite, grantRole, listSiteRoles, withUser, type Queryable } from "@/lib/db";
 import { openDemo } from "@/lib/demo";
 import { claimRead } from "@/lib/read-cap";
@@ -307,6 +307,14 @@ describe("smaller review items", () => {
     expect(after.lines.map((l) => [l.itemName, l.qty])).toEqual([["Edit Order Salt", 5]]);
     await expect(run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 0 }]))).rejects.toThrow(/at least one item/);
     await expect(withUser(conn, ids.counterA, (q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow();
+    // Items can be put on, the date and note changed; a product already on the order is changed in place.
+    await run((q) => editOrder(q, site, o.id, { add: [{ supplierItemId: sb, qty: 3 }, { supplierItemId: sa, qty: 4 }], expectedDate: "2027-01-05", notes: " Back door " }));
+    const edited = (await run((q) => getOrder(q, site, o.id)))!;
+    expect(edited.lines.map((l) => [l.itemName, l.qty])).toEqual([["Edit Order Pepper", 3], ["Edit Order Salt", 4]]);
+    expect(edited.expectedIso).toBe("2027-01-05");
+    expect(edited.notes).toBe("Back door");
+    await expect(run((q) => editOrder(q, site, o.id, { add: [{ supplierItemId: "00000000-0000-4000-8000-000000000000", qty: 1 }] }))).rejects.toThrow(/does not belong/);
+    await expect(run((q) => editOrder(q, site, o.id, { expectedDate: "next week" }))).rejects.toThrow(/not valid/);
     await run((q) => markOrderSent(q, site, o.id, "email"));
     await expect(run((q) => updateOrderLines(q, site, o.id, [{ lineId: salt.id, qty: 9 }]))).rejects.toThrow(/already gone/);
   });

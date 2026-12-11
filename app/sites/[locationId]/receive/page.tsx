@@ -72,27 +72,38 @@ export default sitePage(async function ReceivePage({ params, searchParams }: Pag
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Recently received</h2>
         {data.recent.length === 0 ? <Empty>No deliveries received yet.</Empty> : null}
-        <ul className="rows">
-          {data.recent.map((r) => (
-            <li key={r.id}>
-              <Link href={`/sites/${site.locationId}/receive/${r.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10`}>
-              <span className="flex flex-col">
-                <span className="font-medium">{r.supplierName}</span>
-                <span className="text-sm opacity-70">
-                  {r.receivedAt}
-                  {r.receiverName ? ` · ${r.receiverName}` : ""} · {r.lineCount} line{r.lineCount === 1 ? "" : "s"}
-                  {r.photoCount > 0 ? ` · ${r.photoCount} photo${r.photoCount === 1 ? "" : "s"}` : ""}
-                </span>
-              </span>
-              {r.problemCount > 0 ? (
-                <span className="text-sm font-semibold text-red-600 dark:text-red-400">
-                  {r.problemCount} problem{r.problemCount === 1 ? "" : "s"}
-                </span>
-              ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {data.recent.length > 0 ? (
+          <div className="sheet-wrap">
+            <table className="sheet min-w-[34rem]">
+              <thead>
+                <tr>
+                  <th>Supplier</th>
+                  <th>Received</th>
+                  <th>By</th>
+                  <th className="text-right!">Lines</th>
+                  <th className="text-right!">Photos</th>
+                  <th>Problems</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recent.map((r) => (
+                  <tr key={r.id} className="hover:bg-black/5 dark:hover:bg-white/10">
+                    <td className="px-2! py-2!">
+                      <Link href={`/sites/${site.locationId}/receive/${r.id}`} className="font-medium underline-offset-2 hover:underline">
+                        {r.supplierName}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-2! text-muted">{r.receivedAt}</td>
+                    <td className="px-2! text-muted">{r.receiverName ?? "—"}</td>
+                    <td className="px-2! text-right tabular-nums">{r.lineCount}</td>
+                    <td className="px-2! text-right tabular-nums">{r.photoCount}</td>
+                    <td className={`whitespace-nowrap px-2! ${r.problemCount > 0 ? "font-semibold text-red-600 dark:text-red-400" : "text-muted"}`}>{r.problemCount > 0 ? r.problemCount : "none"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </section>
     </SiteShell>
   );

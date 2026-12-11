@@ -20,7 +20,8 @@ export type VendorOption = {
 const money = (n: number | null) => (n == null ? "no price" : `$${n.toFixed(2)}`);
 
 /**
- * For one item on the order sheet: choose which supplier to buy it from, then how many packs.
+ * The right-hand cells of one row of the order sheet: which supplier to buy the item from, what
+ * that supplier's pack is and costs, when it arrives, how many packs, and what the line comes to.
  * The amount follows the chosen supplier's pack size until the person types their own.
  */
 export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit: string }) {
@@ -29,23 +30,24 @@ export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit
   const [packs, setPacks] = useState(first.packs ? String(first.packs) : "");
   const [typed, setTyped] = useState(false);
   const option = options.find((o) => o.supplierItemId === chosen) ?? first;
-  const field = "w-full rounded-lg border border-line bg-surface px-2 py-2 text-base outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
+  const n = Number(packs);
+  const total = option.packCost != null && Number.isFinite(n) && n > 0 ? n * option.packCost : null;
 
   return (
-    <div className="flex items-end gap-2">
-      <label className="min-w-0 flex-1 text-xs font-medium">
-        Order from
+    <>
+      <td>
         {options.length === 1 ? (
-          <span className="block truncate py-2 text-base font-normal">{option.supplierName}</span>
+          <span className="block px-1.5 py-1">{option.supplierName}</span>
         ) : (
           <select
+            aria-label="Order from"
             value={chosen}
             onChange={(e) => {
               const next = options.find((o) => o.supplierItemId === e.target.value) ?? first;
               setChosen(next.supplierItemId);
               if (!typed) setPacks(next.packs ? String(next.packs) : "");
             }}
-            className={field}
+            className="w-full min-w-40 rounded-md border border-line bg-surface px-1.5 py-1.5 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
           >
             {options.map((o) => (
               <option key={o.supplierItemId} value={o.supplierItemId}>
@@ -56,14 +58,13 @@ export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit
             ))}
           </select>
         )}
-        <span className="block text-xs font-normal opacity-70">
-          {option.pack ? `${option.pack} · ` : ""}
-          {money(option.packCost)} a pack · arrives {option.arrives}
-        </span>
-      </label>
-      <label className="w-20 shrink-0 text-xs font-medium">
-        Packs
+      </td>
+      <td className="whitespace-nowrap px-2 text-muted">{option.pack || "—"}</td>
+      <td className="whitespace-nowrap px-2 text-right tabular-nums">{money(option.packCost)}</td>
+      <td className="whitespace-nowrap px-2 text-muted">{option.arrives}</td>
+      <td>
         <input
+          aria-label="Packs"
           name={`qty|${chosen}`}
           type="number"
           inputMode="decimal"
@@ -74,9 +75,10 @@ export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit
             setTyped(true);
             setPacks(e.target.value);
           }}
-          className={`${field} text-lg`}
+          className="w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-right text-base font-semibold tabular-nums outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         />
-      </label>
-    </div>
+      </td>
+      <td className="whitespace-nowrap px-2 text-right font-semibold tabular-nums">{total != null ? money(total) : "—"}</td>
+    </>
   );
 }

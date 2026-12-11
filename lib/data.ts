@@ -581,16 +581,31 @@ export async function saveSupplierItem(q: Queryable, locationId: string, input: 
 // ---------------------------------------------------------------------------
 // Counts
 // ---------------------------------------------------------------------------
-export type CountSheetItem = { id: string; name: string; units: ItemUnit[]; lastQty: number | null };
+export type CountSheetItem = {
+  id: string;
+  name: string;
+  units: ItemUnit[];
+  lastQty: number | null;
+  category: string | null;
+  /** Par and minimum, in the item's base unit. */
+  par: number | null;
+  min: number | null;
+  /** How the item arrives: each supplier's pack, so the person counting knows what one "case" or "each" is. */
+  packs: { supplierName: string; description: string; packDescription: string | null; unitsPerPack: number; code: string | null }[];
+};
 
 /** The items in one storage area, in walking order, each with its count units (largest first). */
 export function getCountSheet(q: Queryable, locationId: string, areaId: string): Promise<CountSheetItem[]> {
   return rows<CountSheetItem>(
     q,
-    `select i.id, i.name,
+    `select i.id, i.name, i.category, i.par::float8 as par, i.min::float8 as min,
             coalesce((select json_agg(json_build_object('unit', u.unit, 'factor', u.to_base_factor::float8)
                                       order by u.to_base_factor desc)
                       from item_unit u where u.item_id = i.id), '[]'::json) as units,
+            coalesce((select json_agg(json_build_object('supplierName', sp.name, 'description', si.description, 'packDescription', si.pack_description,
+                                                        'unitsPerPack', si.units_per_pack::float8, 'code', si.supplier_code) order by sp.name, si.description)
+                      from supplier_item si join supplier sp on sp.id = si.supplier_id
+                      where si.item_id = i.id and si.active), '[]'::json) as packs,
             (select l.qty_base::float8 from stock_count_line l
                join stock_count c on c.id = l.stock_count_id and c.status in ('submitted', 'locked')
               where l.item_id = i.id and l.storage_area_id = s.storage_area_id
@@ -902,21 +917,68 @@ export async function createOrder(
  * location needs a manager's approval and the person changing it is not one, the order goes back
  * to waiting for approval.
  */
-export async function updateOrderLines(q: Queryable, locationId: string, orderId: string, lines: { lineId: string; qty: number }[]): Promise<OrderStatus> {
+export function updateOrderLines(q: Queryable, locationId: string, orderId: string, lines: { lineId: string; qty: number }[]): Promise<OrderStatus> {
+  return editOrder(q, locationId, orderId, { lines });
+}
+
+export type OrderEdit = {
+  /** New amounts for lines already on the order, in packs. 0 takes the line off. */
+  lines?: { lineId: string; qty: number }[];
+  /** Products of the same supplier to put on the order. One already on it has its amount replaced. */
+  add?: { supplierItemId: string; qty: number }[];
+  /** Left out means leave as is; null or "" clears it. */
+  expectedDate?: string | null;
+  notes?: string | null;
+};
+
+/**
+ * Change an order that has not gone to the supplier yet: amounts, items on and off, the delivery
+ * date and the note. Where a manager must approve orders, a buyer's change sends it back for approval.
+ */
+export async function editOrder(q: Queryable, locationId: string, orderId: string, edit: OrderEdit): Promise<OrderStatus> {
+  const lines = edit.lines ?? [];
   if (!isUuid(orderId)) throw new UserError("Order not found.");
+  if (edit.expectedDate && !/^\d{4}-\d{2}-\d{2}$/.test(edit.expectedDate)) throw new UserError("Delivery date is not valid.");
   const order = (
-    await rows<{ status: OrderStatus }>(q, `select status::text as status from purchase_order where id = $2 and location_id = $1 for update`, [locationId, orderId])
+    await rows<{ status: OrderStatus; supplierId: string }>(q, `select status::text as status, supplier_id as "supplierId" from purchase_order where id = $2 and location_id = $1 for update`, [locationId, orderId])
   )[0];
   if (!order) throw new UserError("Order not found.");
   if (order.status !== "pending_approval" && order.status !== "approved") {
     throw new UserError("This order has already gone to the supplier, so it cannot be changed here. Cancel it and make a new one.");
   }
   const wanted = lines.filter((l) => isUuid(l.lineId) && Number.isFinite(l.qty) && l.qty >= 0 && l.qty < 1e6);
-  const current = await rows<{ id: string }>(q, `select id from purchase_order_line where purchase_order_id = $1 and location_id = $2`, [orderId, locationId]);
+  const adding = (edit.add ?? []).filter((l) => isUuid(l.supplierItemId) && Number.isFinite(l.qty) && l.qty > 0 && l.qty < 1e6);
+  const current = await rows<{ id: string; supplierItemId: string }>(q, `select id, supplier_item_id as "supplierItemId" from purchase_order_line where purchase_order_id = $1 and location_id = $2`, [orderId, locationId]);
   const byId = new Map(wanted.map((l) => [l.lineId, l.qty]));
+  // A product that is already on the order is changed in place, never listed twice.
+  const onOrder = new Map(current.map((l) => [l.supplierItemId, l.id]));
+  for (const a of adding) if (onOrder.has(a.supplierItemId)) byId.set(onOrder.get(a.supplierItemId)!, a.qty);
+  const fresh = adding.filter((a) => !onOrder.has(a.supplierItemId));
   const kept = current.filter((l) => (byId.get(l.id) ?? 1) > 0);
-  if (kept.length === 0) throw new UserError("An order needs at least one item. Cancel the order instead.");
+  if (kept.length === 0 && fresh.length === 0) throw new UserError("An order needs at least one item. Cancel the order instead.");
   let changed = 0;
+  for (const a of fresh) {
+    const res = await q.query(
+      `insert into purchase_order_line (location_id, purchase_order_id, supplier_item_id, qty_ordered, unit_price)
+       select $1, $2, si.id, $4, si.last_price from supplier_item si
+       where si.id = $3 and si.location_id = $1 and si.supplier_id = $5 and si.active returning id`,
+      [locationId, orderId, a.supplierItemId, a.qty, order.supplierId],
+    );
+    if (res.rows.length === 0) throw new UserError("One of those products does not belong to this supplier.");
+    changed += 1;
+  }
+  if (edit.expectedDate !== undefined || edit.notes !== undefined) {
+    const res = await q.query(
+      `update purchase_order set
+         expected_delivery_date = case when $3::boolean then $4::date else expected_delivery_date end,
+         notes = case when $5::boolean then $6 else notes end
+       where id = $2 and location_id = $1
+         and (($3::boolean and expected_delivery_date is distinct from $4::date) or ($5::boolean and notes is distinct from $6))
+       returning id`,
+      [locationId, orderId, edit.expectedDate !== undefined, edit.expectedDate || null, edit.notes !== undefined, edit.notes?.trim() || null],
+    );
+    changed += res.rows.length;
+  }
   for (const l of current) {
     const qty = byId.get(l.id);
     if (qty == null) continue;
@@ -988,6 +1050,8 @@ export type OrderRow = {
   status: OrderStatus;
   createdAt: string;
   expectedDate: string | null;
+  /** The same date as YYYY-MM-DD, for a date box. */
+  expectedIso: string | null;
   isLate: boolean;
   isToday: boolean;
   lineCount: number;
@@ -998,7 +1062,7 @@ const ORDER_ROW = `po.id, po.tracking_token as "trackingToken",
   to_char(po.opened_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "openedAt",
   to_char(po.confirmed_at at time zone l.timezone, 'Mon FMDD, FMHH12:MI AM') as "confirmedAt", po.sent_via::text as "sentVia", po.supplier_id as "supplierId", sp.name as "supplierName", po.status::text as status,
   to_char(po.created_at at time zone l.timezone, 'Mon FMDD') as "createdAt",
-  to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate",
+  to_char(po.expected_delivery_date, 'Dy Mon FMDD') as "expectedDate", to_char(po.expected_delivery_date, 'YYYY-MM-DD') as "expectedIso",
   (po.status in ('approved', 'sent') and po.expected_delivery_date < (now() at time zone l.timezone)::date) as "isLate",
   coalesce(po.expected_delivery_date = (now() at time zone l.timezone)::date, false) as "isToday",
   (select count(*)::int from purchase_order_line pl where pl.purchase_order_id = po.id) as "lineCount",

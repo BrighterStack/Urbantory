@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Empty, SiteShell, buttonClass, cardClass, money, sitePage } from "@/components/ui";
+import { Empty, SiteShell, buttonClass, money, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
 import { listRecipes } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
@@ -11,34 +11,42 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
   const dishes = recipes.filter((r) => !r.isSubRecipe);
   const subs = recipes.filter((r) => r.isSubRecipe);
 
-  const list = (rows: typeof recipes) => (
-    <ul className="rows">
-      {rows.map((r) => (
-        <li key={r.id}>
-          <Link href={`${base}/${r.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10 ${r.active ? "" : "opacity-50"}`}>
-            <span className="flex flex-col">
-              <span className="font-medium">{r.name}</span>
-              <span className="text-sm opacity-70">
-                {r.lines.length} ingredient{r.lines.length === 1 ? "" : "s"}
-                {r.isSubRecipe ? ` · makes ${r.yieldQty} ${r.yieldUnit ?? ""}` : r.menuPrice != null ? ` · sells for ${money(r.menuPrice)}` : " · no menu price"}
-                {r.cost.complete ? "" : " · cost incomplete"}
-              </span>
-            </span>
-            <span className="text-right text-sm">
-              <span className="block font-semibold">
+  const list = (rows: typeof recipes, sub = false) =>
+    rows.length === 0 ? null : (
+    <div className="sheet-wrap">
+      <table className="sheet min-w-[34rem]">
+        <thead>
+          <tr>
+            <th>Recipe</th>
+            <th className="text-right!">Ingredients</th>
+            <th className="text-right!">{sub ? "Makes" : "Menu price"}</th>
+            <th className="text-right!">Cost</th>
+            {sub ? null : <th className="text-right!">Margin</th>}
+            {sub ? null : <th className="text-right!">%</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className={`hover:bg-black/5 dark:hover:bg-white/10 ${r.active ? "" : "opacity-50"}`}>
+              <td className="px-2! py-2!">
+                <Link href={`${base}/${r.id}`} className="font-medium underline-offset-2 hover:underline">
+                  {r.name}
+                </Link>
+                {r.cost.complete ? null : <span className="block text-xs text-amber-700 dark:text-amber-400">cost incomplete</span>}
+              </td>
+              <td className="px-2! text-right tabular-nums">{r.lines.length}</td>
+              <td className="whitespace-nowrap px-2! text-right tabular-nums">{sub ? `${r.yieldQty} ${r.yieldUnit ?? ""}` : r.menuPrice != null ? money(r.menuPrice) : "—"}</td>
+              <td className="whitespace-nowrap px-2! text-right font-semibold tabular-nums">
                 {money(r.cost.cost)}
-                {r.isSubRecipe ? ` / ${r.yieldUnit ?? "unit"}` : ""}
-              </span>
-              {r.margin != null ? (
-                <span className="block opacity-70">
-                  {money(r.margin)} margin · {r.marginPct}%
-                </span>
-              ) : null}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+                {sub ? ` / ${r.yieldUnit ?? "unit"}` : ""}
+              </td>
+              {sub ? null : <td className="whitespace-nowrap px-2! text-right tabular-nums">{r.margin != null ? money(r.margin) : "—"}</td>}
+              {sub ? null : <td className="whitespace-nowrap px-2! text-right tabular-nums">{r.marginPct != null ? `${r.marginPct}%` : "—"}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 
   return (
@@ -58,7 +66,7 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
       {dishes.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Dishes</h2> : null}
       {list(dishes)}
       {subs.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Made in-house (sauces, prep)</h2> : null}
-      {list(subs)}
+      {list(subs, true)}
     </SiteShell>
   );
 });

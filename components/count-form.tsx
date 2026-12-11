@@ -4,7 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { addToQueue, draftKey, readQueue, sendQueue } from "./count-queue";
 
-type SheetItem = { id: string; name: string; units: { unit: string }[]; last: string };
+type SheetItem = {
+  id: string;
+  name: string;
+  /** holds: what one of this unit is in the smallest unit, e.g. "= 24 each". Empty for the smallest unit. */
+  units: { unit: string; holds?: string }[];
+  last: string;
+  par?: string;
+  category?: string;
+  /** How the item arrives from each supplier, e.g. "35 lb jug · Ironbridge". */
+  packs?: string[];
+};
 type Draft = { clientId: string; values: Record<string, string> };
 
 /**
@@ -117,40 +127,60 @@ export function CountForm({ locationId, areaId, areaName, items }: { locationId:
           {message}
         </p>
       ) : null}
-      <ul className="rows">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className={`card flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${recount?.[item.id] ? "!bg-amber-500/15" : ""}`}
-          >
-            {recount?.[item.id] ? <p className="w-full text-sm font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</p> : null}
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium">{item.name}</span>
-              <span className="text-xs opacity-60">{item.last}</span>
-            </div>
-            <div className="flex shrink-0 gap-1.5">
-              {item.units.map((u) => {
-                const field = `${item.id}|${u.unit}`;
-                return (
-                  <label key={u.unit} className="w-[4.25rem] text-[11px] font-medium capitalize leading-tight text-muted">
-                    {u.unit}
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="any"
-                      disabled={!draft}
-                      value={draft?.values[field] ?? ""}
-                      onChange={(e) => change(field, e.target.value)}
-                      className="w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-base text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          </li>
-        ))}
-      </ul>
+      <div className="sheet-wrap">
+        <table className="sheet min-w-[40rem]">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>How it comes</th>
+              <th className="text-right!">Last count</th>
+              <th className="text-right!">Par</th>
+              <th className="text-right!">Count now</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id} className={recount?.[item.id] ? "bg-amber-500/15" : ""}>
+                <td className="px-2! py-1.5!">
+                  <span className="block font-medium">{item.name}</span>
+                  {item.category ? <span className="block text-xs text-muted">{item.category}</span> : null}
+                  {recount?.[item.id] ? <span className="block text-xs font-semibold text-amber-800 dark:text-amber-300">{recount[item.id]}</span> : null}
+                </td>
+                <td className="px-2! text-xs text-muted">
+                  {item.packs?.length ? item.packs.map((p) => <span key={p} className="block">{p}</span>) : "—"}
+                </td>
+                <td className="whitespace-nowrap px-2! text-right tabular-nums text-muted">{item.last}</td>
+                <td className="whitespace-nowrap px-2! text-right tabular-nums text-muted">{item.par ?? "—"}</td>
+                <td className="px-2! py-1!">
+                  <div className="flex justify-end gap-2">
+                    {item.units.map((u) => {
+                      const field = `${item.id}|${u.unit}`;
+                      return (
+                        <label key={u.unit} className="flex items-center gap-1.5 text-sm font-semibold">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="any"
+                            disabled={!draft}
+                            value={draft?.values[field] ?? ""}
+                            onChange={(e) => change(field, e.target.value)}
+                            className="w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-right text-base font-normal text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
+                          />
+                          <span className="flex min-w-12 flex-col leading-tight">
+                            <span>{u.unit}</span>
+                            {u.holds ? <span className="text-[11px] font-normal text-muted">{u.holds}</span> : null}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <button
         type="submit"
         disabled={busy || !draft}

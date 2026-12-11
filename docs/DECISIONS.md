@@ -343,3 +343,7 @@ Jack: "We don't care about sales" and "food costs will all be margins". Food cos
 ## 2026-12-10 — Margins are for pricing and for catching margin creep
 
 Jack: the point of food cost here is "help pricing items and ensuring there is no margin creep". So: a site has a target margin (% of the menu price) and a dish can have its own, as a percent or as dollars per dish. The Margins screen and the recipe show the price that would meet the target, list dishes below target first, and show how far the plate cost has moved in 30 days while the menu price stood still. A dish that falls below its target raises a "Margin below target" alert, once, which closes itself when the dish is back on target. No target is set by default: the numbers are Jack's to choose.
+
+## 2026-12-11 — Tables, editable orders, and a count sheet that says what is counted
+
+Jack asked for screens that read like tables instead of stacked cards. New order, an order's lines, the orders, suppliers, recipes and received-deliveries lists and the count sheet are now tables. An order can be changed until it is sent: amounts, items on and off (from the same supplier), delivery date and note. A sent order still cannot be changed (cancel and re-order), as before. The count sheet shows each item's category, how each supplier packs it, what a bigger unit holds ("case = 24 each"), the last count and par. The all-locations page shows each alert's details.

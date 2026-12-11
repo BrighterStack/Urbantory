@@ -39,13 +39,16 @@ export default sitePage(async function NewOrderPage({ params, searchParams }: Pa
             items={sheet.items.map((i) => ({
               itemId: i.itemId,
               itemName: i.itemName,
-              status:
-                (i.counted ? `${qty(i.onHand)} ${i.baseUnit ?? ""} on hand` : "Not counted yet") +
-                (i.par != null ? ` · par ${qty(i.par)}` : "") +
-                (i.onOrder > 0 ? ` · ${qty(i.onOrder)} on order` : "") +
-                (i.usagePerDay != null && i.counted ? ` · uses about ${perDay(i.usagePerDay)} a day` : "") +
-                (i.runsShort ? " · runs out before the next delivery" : ""),
-              need: i.needQty > 0 ? `Need about ${qty(i.needQty)} ${i.baseUnit ?? ""}` : i.counted ? "Nothing needed" : "Count it to see what is needed",
+              onHand: i.counted ? `${qty(i.onHand)} ${i.baseUnit ?? ""}` : "not counted",
+              par: i.par != null ? qty(i.par) : "—",
+              need: i.needQty > 0 ? `${qty(i.needQty)} ${i.baseUnit ?? ""}` : "—",
+              note: [
+                i.onOrder > 0 ? `${qty(i.onOrder)} on order` : "",
+                i.usagePerDay != null && i.counted ? `uses about ${perDay(i.usagePerDay)} a day` : "",
+                i.runsShort ? "runs out before the next delivery" : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
               runsShort: i.runsShort,
               needed: i.needQty > 0,
               unit: i.baseUnit ?? "unit",

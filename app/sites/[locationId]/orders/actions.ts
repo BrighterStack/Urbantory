@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { approveOrder, cancelOrder, createOrder, getOrder, markOrderSent, updateOrderLines } from "@/lib/data";
+import { approveOrder, cancelOrder, createOrder, editOrder, getOrder, markOrderSent } from "@/lib/data";
 import { can, getSite } from "@/lib/db";
 import { emailConfigured, isEmail, sendEmail } from "@/lib/email";
 import { orderLink, orderText } from "@/lib/order-message";
@@ -113,11 +113,15 @@ export async function updateOrderAction(form: FormData) {
   const orderId = text(form, "orderId");
   const path = `/sites/${locationId}/orders/${orderId}`;
   const lines: { lineId: string; qty: number }[] = [];
+  const add: { supplierItemId: string; qty: number }[] = [];
   for (const [name, value] of form.entries()) {
-    if (!name.startsWith("line|") || typeof value !== "string" || value.trim() === "") continue;
-    lines.push({ lineId: name.slice(5), qty: Number(value) });
+    if (typeof value !== "string" || value.trim() === "") continue;
+    if (name.startsWith("line|")) lines.push({ lineId: name.slice(5), qty: Number(value) });
+    if (name.startsWith("add|")) add.push({ supplierItemId: name.slice(4), qty: Number(value) });
   }
-  const status = await act(locationId, path, (q) => updateOrderLines(q, locationId, orderId, lines));
+  const status = await act(locationId, path, (q) =>
+    editOrder(q, locationId, orderId, { lines, add, expectedDate: form.has("expectedDate") ? text(form, "expectedDate") : undefined, notes: form.has("notes") ? text(form, "notes") : undefined }),
+  );
   redirect(withNotice(path, "ok", status === "pending_approval" ? "Order changed. It needs a manager's approval." : "Order changed."));
 }
 

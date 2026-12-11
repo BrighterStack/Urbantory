@@ -6,9 +6,12 @@ import { OrderItemPick, type VendorOption } from "./order-item-pick";
 export type SheetItem = {
   itemId: string;
   itemName: string;
-  /** The line under the name: on hand, par, usage. */
-  status: string;
+  /** Short facts for their own columns. */
+  onHand: string;
+  par: string;
   need: string;
+  /** Anything else worth a line under the name: on order, usage, runs short. */
+  note: string;
   runsShort: boolean;
   needed: boolean;
   unit: string;
@@ -18,9 +21,9 @@ export type SheetItem = {
 const SHOWN_AT_ONCE = 40;
 
 /**
- * The order sheet for a big catalog. Items that need ordering are always shown; anything else is
- * found by searching and stays on the sheet once found, so a typed amount is never lost. Drawing
- * every item at once made the page take most of a minute with a real catalog.
+ * The order sheet, as one table: a row per item with where to buy it and how many packs. Items
+ * that need ordering are always shown; anything else is found by searching and stays on the sheet
+ * once added, so a typed amount is never lost. (Drawing a whole real catalog at once was too slow.)
  */
 export function OrderSheetList({ items }: { items: SheetItem[] }) {
   const [search, setSearch] = useState("");
@@ -40,18 +43,38 @@ export function OrderSheetList({ items }: { items: SheetItem[] }) {
   return (
     <div className="flex flex-col gap-3">
       {sheet.length > 0 ? (
-        <ul className="rows">
-          {sheet.map((i) => (
-            <li key={i.itemId} className="card flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-sm">
-              <span className="flex flex-col">
-                <span className="font-medium">{i.itemName}</span>
-                <span className={`text-sm ${i.runsShort ? "font-semibold text-red-600 dark:text-red-400" : "opacity-70"}`}>{i.status}</span>
-                <span className="text-sm font-medium">{i.need}</span>
-              </span>
-              <OrderItemPick unit={i.unit} options={i.options} />
-            </li>
-          ))}
-        </ul>
+        <div className="sheet-wrap">
+          <table className="sheet min-w-[58rem]">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th className="text-right!">On hand</th>
+                <th className="text-right!">Par</th>
+                <th className="text-right!">Need</th>
+                <th>Order from</th>
+                <th>Pack</th>
+                <th className="text-right!">Pack price</th>
+                <th>Arrives</th>
+                <th>Packs</th>
+                <th className="text-right!">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sheet.map((i) => (
+                <tr key={i.itemId}>
+                  <td className="min-w-56 px-2! py-1.5!">
+                    <span className="block font-medium">{i.itemName}</span>
+                    {i.note ? <span className={`block text-xs ${i.runsShort ? "font-semibold text-red-600 dark:text-red-400" : "text-muted"}`}>{i.note}</span> : null}
+                  </td>
+                  <td className="whitespace-nowrap px-2! text-right tabular-nums">{i.onHand}</td>
+                  <td className="whitespace-nowrap px-2! text-right tabular-nums text-muted">{i.par}</td>
+                  <td className="whitespace-nowrap px-2! text-right font-semibold tabular-nums">{i.need}</td>
+                  <OrderItemPick unit={i.unit} options={i.options} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       {others > 0 ? (
@@ -74,29 +97,38 @@ export function OrderSheetList({ items }: { items: SheetItem[] }) {
             found.length === 0 ? (
               <span className="text-xs opacity-70">Nothing matches.</span>
             ) : (
-              <ul className="rows">
-                {found.slice(0, SHOWN_AT_ONCE).map((id) => {
-                  const i = byId.get(id)!;
-                  return (
-                    <li key={id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{i.itemName}</span>
-                        <span className="block truncate text-xs opacity-70">
-                          {i.status} · {i.options.map((o) => o.supplierName).join(", ")}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setAdded((a) => [...a, id])}
-                        className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:border-brand"
-                      >
-                        Add
-                      </button>
-                    </li>
-                  );
-                })}
-                {found.length > SHOWN_AT_ONCE ? <li className="px-3 py-2 text-xs opacity-70">{found.length - SHOWN_AT_ONCE} more match. Type more to narrow it down.</li> : null}
-              </ul>
+              <div className="sheet-wrap">
+                <table className="sheet">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th className="text-right!">On hand</th>
+                      <th className="text-right!">Par</th>
+                      <th>Suppliers</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {found.slice(0, SHOWN_AT_ONCE).map((id) => {
+                      const i = byId.get(id)!;
+                      return (
+                        <tr key={id}>
+                          <td className="px-2! font-medium">{i.itemName}</td>
+                          <td className="whitespace-nowrap px-2! text-right tabular-nums">{i.onHand}</td>
+                          <td className="whitespace-nowrap px-2! text-right tabular-nums text-muted">{i.par}</td>
+                          <td className="px-2! text-muted">{i.options.map((o) => o.supplierName).join(", ")}</td>
+                          <td className="px-2! text-right">
+                            <button type="button" onClick={() => setAdded((a) => [...a, id])} className="rounded-md border border-line px-3 py-1 text-sm font-medium hover:border-brand">
+                              Add
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {found.length > SHOWN_AT_ONCE ? <p className="px-3 py-2 text-xs opacity-70">{found.length - SHOWN_AT_ONCE} more match. Type more to narrow it down.</p> : null}
+              </div>
             )
           ) : null}
         </div>

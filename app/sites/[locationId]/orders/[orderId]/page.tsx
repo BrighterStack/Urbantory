@@ -1,8 +1,9 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SiteShell, buttonClass, cardClass, money, qty, secondaryButtonClass, sitePage, smallInputClass } from "@/components/ui";
-import { STATUS_LABEL, getOrder } from "@/lib/data";
+import { OrderEdit } from "@/components/order-edit";
+import { Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
+import { STATUS_LABEL, getOrder, listSupplierItems } from "@/lib/data";
 import { emailConfigured, isEmail } from "@/lib/email";
 import { orderLink, orderText } from "@/lib/order-message";
 import { can } from "@/lib/db";
@@ -11,7 +12,11 @@ import { approveOrderAction, cancelOrderAction, markSentAction, sendOrderEmailAc
 
 export default sitePage(async function OrderPage({ params, searchParams }: PageProps<"/sites/[locationId]/orders/[orderId]">) {
   const { locationId, orderId } = await params;
-  const { site, data: o } = await loadSite(locationId, (q) => getOrder(q, locationId, orderId));
+  const { site, data } = await loadSite(locationId, async (q) => {
+    const order = await getOrder(q, locationId, orderId);
+    return { order, products: order ? await listSupplierItems(q, locationId, order.supplierId) : [] };
+  });
+  const o = data.order;
   if (!o) notFound();
   const base = `/sites/${site.locationId}`;
   const canOrder = can(site, "buyer", "manager", "admin");
@@ -21,6 +26,11 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
   const canSendHere = (await emailConfigured()) && !site.isDemo && isEmail(o.supplierEmail);
   const body = orderText(site.name, o, link);
   const subject = `Order from ${site.name}`;
+  // An order can be changed until it has gone to the supplier.
+  const canEdit = can(site, "buyer", "manager", "admin") && (o.status === "pending_approval" || o.status === "approved");
+  const product = (l: { description: string; code: string | null; packDescription: string | null }) => [l.description, l.code, l.packDescription].filter(Boolean).join(" · ");
+  const packPrice = (p: { pricedBy: string; lastPrice: number | null; unitsPerPack: number }) => (p.lastPrice == null ? null : p.pricedBy === "weight" ? p.lastPrice * p.unitsPerPack : p.lastPrice);
+  const onOrder = new Set(o.lines.map((l) => l.supplierItemId));
   const belowMinimum = o.supplierMinimum != null && o.total < o.supplierMinimum;
   const hidden = (
     <>
@@ -58,48 +68,68 @@ export default sitePage(async function OrderPage({ params, searchParams }: PageP
         </p>
       ) : null}
 
-      <ul className={`${cardClass} flex flex-col divide-y divide-black/10 dark:divide-white/15`}>
-        {o.lines.map((l) => (
-          <li key={l.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-            <span className="flex flex-col">
-              <span className="font-medium">{l.itemName}</span>
-              <span className="text-sm opacity-70">
-                {l.description}
-                {l.code ? ` · ${l.code}` : ""}
-                {l.packDescription ? ` · ${l.packDescription}` : ""}
-              </span>
-            </span>
-            <span className="text-right text-sm">
-              <span className="block font-semibold">{qty(l.qty)} {l.qty === 1 ? "pack" : "packs"}</span>
-              <span className="block opacity-70">{money(l.lineTotal)}</span>
-            </span>
-          </li>
-        ))}
-        <li className="flex justify-between pt-2 font-semibold">
-          <span>Estimated total</span>
-          <span>{money(o.total)}</span>
-        </li>
-      </ul>
-      {o.notes ? <p className="text-sm">Note: {o.notes}</p> : null}
-
-      {canOrder && (o.status === "pending_approval" || o.status === "approved") ? (
-        <details className={cardClass}>
-          <summary className="cursor-pointer font-semibold">Change amounts</summary>
-          <form action={updateOrderAction} className="mt-3 flex flex-col gap-2">
-            {hidden}
-            <p className="text-sm opacity-70">Amounts are in packs. Enter 0 to take an item off the order.</p>
-            {o.lines.map((l) => (
-              <label key={l.id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0">{l.itemName}</span>
-                <input name={`line|${l.id}`} type="number" inputMode="decimal" min="0" step="any" required defaultValue={l.qty} className={`${smallInputClass} w-24`} />
-              </label>
-            ))}
-            <button type="submit" className={secondaryButtonClass}>
-              Save changes
-            </button>
-          </form>
-        </details>
-      ) : null}
+      {canEdit ? (
+        <form action={updateOrderAction} className="flex flex-col gap-3">
+          {hidden}
+          <OrderEdit
+            lines={o.lines.map((l) => ({ id: l.id, itemName: l.itemName, product: product(l), packPrice: l.qty > 0 ? l.lineTotal / l.qty : null, qty: l.qty }))}
+            products={data.products
+              .filter((p) => p.active && !onOrder.has(p.id))
+              .map((p) => ({ id: p.id, itemName: p.itemName, product: product(p), packPrice: packPrice(p) }))}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Field label="Delivery date">
+              <input name="expectedDate" type="date" defaultValue={o.expectedIso ?? ""} className={inputClass} />
+            </Field>
+            <div className="min-w-60 flex-1">
+              <Field label="Note to the supplier">
+                <input name="notes" maxLength={500} defaultValue={o.notes ?? ""} className={inputClass} />
+              </Field>
+            </div>
+          </div>
+          <button type="submit" className={secondaryButtonClass}>
+            Save changes
+          </button>
+          <p className="text-xs opacity-70">Amounts are in packs. This order can be changed until it is sent to the supplier.</p>
+        </form>
+      ) : (
+        <>
+          <div className="sheet-wrap">
+            <table className="sheet min-w-[32rem]">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Product</th>
+                  <th className="text-right!">Pack price</th>
+                  <th className="text-right!">Packs</th>
+                  <th className="text-right!">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {o.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td className="px-2! py-1.5! font-medium">{l.itemName}</td>
+                    <td className="px-2! text-muted">{product(l)}</td>
+                    <td className="whitespace-nowrap px-2! text-right tabular-nums">{l.qty > 0 ? money(l.lineTotal / l.qty) : "—"}</td>
+                    <td className="whitespace-nowrap px-2! text-right font-semibold tabular-nums">{qty(l.qty)}</td>
+                    <td className="whitespace-nowrap px-2! text-right tabular-nums">{money(l.lineTotal)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={4} className="px-2! py-1.5! font-semibold">
+                    Estimated total
+                  </td>
+                  <td className="whitespace-nowrap px-2! text-right font-semibold tabular-nums">{money(o.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {o.notes ? <p className="text-sm">Note: {o.notes}</p> : null}
+          {o.status === "sent" && can(site, "buyer", "manager", "admin") ? (
+            <p className="text-xs opacity-70">This order has gone to the supplier, so it cannot be changed here. To change it, cancel it and make a new one.</p>
+          ) : null}
+        </>
+      )}
 
       {o.status === "pending_approval" ? (
         can(site, "manager", "admin") ? (

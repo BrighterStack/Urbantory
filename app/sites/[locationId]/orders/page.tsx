@@ -47,24 +47,38 @@ export default sitePage(async function OrdersPage({ params, searchParams }: Page
       <section className="flex flex-col gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Orders</h2>
         {data.orders.length === 0 ? <Empty>No orders yet.</Empty> : null}
-        <ul className="rows">
-          {data.orders.map((o) => (
-            <li key={o.id}>
-              <Link href={`${base}/${o.id}`} className={`${cardClass} flex items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/10`}>
-                <span className="flex flex-col">
-                  <span className="font-medium">{o.supplierName}</span>
-                  <span className="text-sm opacity-70">
-                    {o.createdAt} · {o.lineCount} line{o.lineCount === 1 ? "" : "s"} · {money(o.total)}
-                    {o.expectedDate ? ` · due ${o.expectedDate}` : ""}
-                  </span>
-                </span>
-                <span className={`text-right text-sm font-semibold ${o.isLate ? "text-red-600 dark:text-red-400" : ""}`}>
-                  {o.isLate ? "Late" : STATUS_LABEL[o.status]}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {data.orders.length > 0 ? (
+          <div className="sheet-wrap">
+            <table className="sheet min-w-[36rem]">
+              <thead>
+                <tr>
+                  <th>Supplier</th>
+                  <th>Created</th>
+                  <th>Due</th>
+                  <th className="text-right!">Lines</th>
+                  <th className="text-right!">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.orders.map((o) => (
+                  <tr key={o.id} className="hover:bg-black/5 dark:hover:bg-white/10">
+                    <td className="px-2! py-2!">
+                      <Link href={`${base}/${o.id}`} className="font-medium underline-offset-2 hover:underline">
+                        {o.supplierName}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-2! text-muted">{o.createdAt}</td>
+                    <td className="whitespace-nowrap px-2! text-muted">{o.expectedDate ?? "—"}</td>
+                    <td className="px-2! text-right tabular-nums">{o.lineCount}</td>
+                    <td className="whitespace-nowrap px-2! text-right tabular-nums">{money(o.total)}</td>
+                    <td className={`whitespace-nowrap px-2! font-semibold ${o.isLate ? "text-red-600 dark:text-red-400" : ""}`}>{o.isLate ? "Late" : STATUS_LABEL[o.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </section>
     </SiteShell>
   );
