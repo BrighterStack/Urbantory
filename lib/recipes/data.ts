@@ -1,8 +1,8 @@
 import { UserError, isUuid } from "@/lib/data";
 import type { Queryable } from "@/lib/db";
-import { costPercent, costPerBaseUnit, costRecipes, type ItemCost, type RecipeCost, type RecipeForCost } from "./cost";
+import { costPercent, costPerBaseUnit, costRecipes, margin, type ItemCost, type RecipeCost, type RecipeForCost } from "./cost";
 
-// Recipes, plate cost and the daily food cost %. Runs as the signed-in person (security rules apply).
+// Recipes, plate cost, margins and spend. Runs as the signed-in person (security rules apply).
 
 async function rows<T>(q: Queryable, text: string, params: unknown[] = []): Promise<T[]> {
   return (await q.query(text, params)).rows as T[];
@@ -48,9 +48,12 @@ export type RecipeRow = {
   active: boolean;
   cost: RecipeCost;
   costPct: number | null;
+  /** Menu price minus plate cost, and that as a share of the price. Null without a menu price. */
+  margin: number | null;
+  marginPct: number | null;
 };
 
-type RecipeBase = Omit<RecipeRow, "cost" | "costPct"> & { lines: RecipeLine[] };
+type RecipeBase = Omit<RecipeRow, "cost" | "costPct" | "margin" | "marginPct"> & { lines: RecipeLine[] };
 export type RecipeLine = { id: string; itemId: string | null; subRecipeId: string | null; name: string; qty: number; unit: string };
 
 async function loadRecipes(q: Queryable, locationId: string): Promise<RecipeBase[]> {
@@ -73,8 +76,33 @@ export async function listRecipes(q: Queryable, locationId: string): Promise<(Re
   const costs = costRecipes(recipes as RecipeForCost[], items);
   return recipes.map((r) => {
     const cost = costs.get(r.id) ?? { batchCost: 0, cost: 0, complete: false, missing: [] };
-    return { ...r, cost, costPct: costPercent(cost.cost, r.menuPrice) };
+    const m = r.isSubRecipe ? null : margin(cost.cost, r.menuPrice);
+    return { ...r, cost, costPct: costPercent(cost.cost, r.menuPrice), margin: m?.amount ?? null, marginPct: m?.pct ?? null };
   });
+}
+
+export type Margins = {
+  /** Active dishes with a menu price, thinnest margin first. */
+  dishes: { id: string; name: string; menuPrice: number; cost: number; margin: number; marginPct: number; complete: boolean }[];
+  /** Plain average across dishes whose cost is complete. Null when there are none. */
+  averagePct: number | null;
+  /** Active dishes left out because they have no menu price. */
+  noPrice: { id: string; name: string }[];
+};
+
+/** Margin per dish from the latest prices paid. Needs no sales figures. */
+export async function getMargins(q: Queryable, locationId: string): Promise<Margins> {
+  const active = (await listRecipes(q, locationId)).filter((r) => !r.isSubRecipe && r.active);
+  const dishes = active
+    .filter((r) => r.menuPrice != null && r.margin != null && r.marginPct != null)
+    .map((r) => ({ id: r.id, name: r.name, menuPrice: r.menuPrice as number, cost: r.cost.cost, margin: r.margin as number, marginPct: r.marginPct as number, complete: r.cost.complete }))
+    .sort((a, b) => a.marginPct - b.marginPct);
+  const sure = dishes.filter((d) => d.complete);
+  return {
+    dishes,
+    averagePct: sure.length ? Math.round((sure.reduce((n, d) => n + d.marginPct, 0) / sure.length) * 10) / 10 : null,
+    noPrice: active.filter((r) => r.menuPrice == null).map((r) => ({ id: r.id, name: r.name })),
+  };
 }
 
 export type RecipeInput = {

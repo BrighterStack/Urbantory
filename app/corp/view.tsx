@@ -106,7 +106,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
           <Total label="Invoices waiting" value={String(t.invoicesWaiting)} tone={t.invoicesWaiting ? "warn" : undefined} />
           <Total label="Items below par" value={String(t.belowPar)} tone={t.belowPar ? "warn" : undefined} />
           <Total label="Late deliveries" value={String(t.deliveriesLate)} tone={t.deliveriesLate ? "bad" : undefined} />
-          <Total label={`Food cost · ${corp.days} days`} value={pct(t.foodCostPct)} />
+          <Total label="Average margin" value={pct(t.marginPct)} />
         </ul>
 
         <section className="flex flex-col gap-2">
@@ -121,7 +121,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                   <th className="px-3 py-3 text-right font-semibold">Deliveries</th>
                   <th className="px-3 py-3 text-right font-semibold">Invoices</th>
                   <th className="px-3 py-3 text-right font-semibold">Alerts</th>
-                  <th className="px-3 py-3 text-right font-semibold">Food cost</th>
+                  <th className="px-3 py-3 text-right font-semibold">Margin</th>
                   <th className="px-4 py-3 text-right font-semibold">Bought</th>
                 </tr>
               </thead>
@@ -148,8 +148,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                     <td className={`px-3 py-3 text-right tabular-nums ${s.invoicesWaiting ? "font-semibold text-amber-700 dark:text-amber-400" : ""}`}>{s.invoicesWaiting}</td>
                     <td className={`px-3 py-3 text-right tabular-nums ${s.openAlerts ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>{s.openAlerts}</td>
                     <td className="px-3 py-3 text-right tabular-nums">
-                      {s.money ? pct(s.money.pct) : "—"}
-                      {s.money && s.money.salesDays < corp.days && s.money.pct != null ? <span className="text-xs text-muted"> *</span> : null}
+                      {s.money ? pct(s.money.marginPct) : "—"}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{s.money ? money(s.money.foodCost) : "—"}</td>
                   </tr>
@@ -158,8 +157,8 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
             </table>
           </div>
           <p className="text-xs text-muted">
-            Food cost is food and drink bought over the last {corp.days} days as a share of sales. * means some days have no sales entered, so the % runs high. — means no sales
-            yet, or you don&apos;t buy or manage there.
+            Margin is the average across dishes of menu price less plate cost, as a share of the price. Bought is food and drink over the last {corp.days} days. — means no
+            dish has a price and a full cost yet, or you don&apos;t buy or manage there.
           </p>
         </section>
 

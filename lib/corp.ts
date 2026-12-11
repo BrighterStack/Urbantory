@@ -1,6 +1,6 @@
 import { listSiteOverview, type SiteOverview } from "./data";
 import type { Queryable } from "./db";
-import { getFoodCost } from "./recipes/data";
+import { getFoodCost, getMargins } from "./recipes/data";
 
 // The corp view: every location the signed-in person can open, side by side, plus what needs
 // attention anywhere. Everything is read as that person, so the database only returns the
@@ -8,8 +8,8 @@ import { getFoodCost } from "./recipes/data";
 
 export type CorpSite = SiteOverview & {
   invoicesWaiting: number;
-  /** Food cost numbers are only loaded where the person buys or manages. */
-  money: { pct: number | null; foodCost: number; sales: number; salesDays: number } | null;
+  /** Margin and spend are only loaded where the person buys or manages. */
+  money: { marginPct: number | null; dishes: number; foodCost: number } | null;
 };
 export type CorpAlert = { id: string; type: string; locationId: string; locationName: string; brand: "bun" | "bao"; createdAt: string };
 export type CorpInvoice = { id: string; status: string; supplierName: string | null; invoiceNumber: string | null; total: number | null; locationId: string; locationName: string; brand: "bun" | "bao" };
@@ -19,7 +19,7 @@ export type CorpView = {
   alerts: CorpAlert[];
   invoices: CorpInvoice[];
   orders: CorpOrder[];
-  totals: { openAlerts: number; invoicesWaiting: number; belowPar: number; deliveriesLate: number; ordersWaitingApproval: number; foodCostPct: number | null };
+  totals: { openAlerts: number; invoicesWaiting: number; belowPar: number; deliveriesLate: number; ordersWaitingApproval: number; marginPct: number | null };
   days: number;
   demo: boolean;
 };
@@ -39,7 +39,12 @@ export async function getCorpView(q: Queryable, demo = false): Promise<CorpView>
   for (const s of overview) {
     const seesMoney = s.roles.some((r) => r === "buyer" || r === "manager" || r === "admin");
     const fc = seesMoney ? await getFoodCost(q, s.locationId, DAYS) : null;
-    sites.push({ ...s, invoicesWaiting: waiting.get(s.locationId) ?? 0, money: fc ? { pct: fc.pct, foodCost: fc.foodCost, sales: fc.sales, salesDays: fc.salesDays } : null });
+    const m = seesMoney ? await getMargins(q, s.locationId) : null;
+    sites.push({
+      ...s,
+      invoicesWaiting: waiting.get(s.locationId) ?? 0,
+      money: fc && m ? { marginPct: m.averagePct, dishes: m.dishes.filter((d) => d.complete).length, foodCost: fc.foodCost } : null,
+    });
   }
 
   const alerts = (
@@ -71,9 +76,9 @@ export async function getCorpView(q: Queryable, demo = false): Promise<CorpView>
   ).rows as CorpOrder[];
 
   const sum = (f: (s: CorpSite) => number) => sites.reduce((n, s) => n + f(s), 0);
-  const sales = sum((s) => s.money?.sales ?? 0);
-  // Group food cost % only counts locations that have sales entered, so one empty location cannot skew it.
-  const spend = sum((s) => (s.money && s.money.sales > 0 ? s.money.foodCost : 0));
+  // Group margin: the average across every costed dish at every location.
+  const dishes = sum((s) => s.money?.dishes ?? 0);
+  const marginSum = sum((s) => (s.money?.marginPct ?? 0) * (s.money?.dishes ?? 0));
   return {
     sites,
     alerts,
@@ -87,7 +92,7 @@ export async function getCorpView(q: Queryable, demo = false): Promise<CorpView>
       belowPar: sum((s) => s.belowPar),
       deliveriesLate: sum((s) => s.deliveriesLate),
       ordersWaitingApproval: sum((s) => s.ordersWaitingApproval),
-      foodCostPct: sales > 0 ? Math.round((spend / sales) * 1000) / 10 : null,
+      marginPct: dishes > 0 ? Math.round((marginSum / dishes) * 10) / 10 : null,
     },
   };
 }

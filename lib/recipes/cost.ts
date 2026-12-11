@@ -97,3 +97,12 @@ const round = (n: number) => Math.round(n * 10000) / 10000;
 export function costPercent(cost: number, price: number | null): number | null {
   return price != null && price > 0 ? Math.round((cost / price) * 1000) / 10 : null;
 }
+
+/**
+ * Margin on a dish: what is left of the menu price after the plate cost, in money and as a
+ * share of the price. Null when there is no price to compare with.
+ */
+export function margin(cost: number, price: number | null): { amount: number; pct: number } | null {
+  if (price == null || !(price > 0)) return null;
+  return { amount: Math.round((price - cost) * 100) / 100, pct: Math.round(((price - cost) / price) * 1000) / 10 };
+}

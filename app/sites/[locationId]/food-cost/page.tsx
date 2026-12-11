@@ -1,45 +1,82 @@
-import { Empty, Field, SiteShell, cardClass, inputClass, money, secondaryButtonClass, sitePage } from "@/components/ui";
+import Link from "next/link";
+import { Empty, SiteShell, cardClass, money, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
-import { getFoodCost, getWeeklyFoodCost } from "@/lib/recipes/data";
+import { getFoodCost, getMargins, getWeeklyFoodCost } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
-import { saveSalesDayAction } from "../recipes/actions";
 
 const DAYS = 14;
 
 export default sitePage(async function FoodCostPage({ params, searchParams }: PageProps<"/sites/[locationId]/food-cost">) {
   const { locationId } = await params;
-  const { site, data: fc } = await loadSite(locationId, async (q, s) => (can(s, "buyer", "manager", "admin") ? { ...(await getFoodCost(q, locationId, DAYS)), week: await getWeeklyFoodCost(q, locationId) } : null));
+  const { site, data: fc } = await loadSite(locationId, async (q, s) => (can(s, "buyer", "manager", "admin") ? { ...(await getFoodCost(q, locationId, DAYS)), week: await getWeeklyFoodCost(q, locationId), margins: await getMargins(q, locationId) } : null));
   const week = fc?.week;
+  const m = fc?.margins;
+  const recipes = `/sites/${site.locationId}/recipes`;
 
   return (
-    <SiteShell site={site} title="Food cost" query={await searchParams}>
+    <SiteShell site={site} title="Margins" query={await searchParams}>
       {!fc ? (
-        <p className="text-sm opacity-70">Only a buyer, manager or admin can see food cost.</p>
+        <p className="text-sm opacity-70">Only a buyer, manager or admin can see margins.</p>
       ) : (
         <>
           <section className={`${cardClass} flex flex-col gap-1`}>
             <div className="flex items-baseline justify-between">
-              <span className="text-sm opacity-70">Last {DAYS} days</span>
-              <span className="text-3xl font-semibold">{fc.pct != null ? `${fc.pct}%` : "—"}</span>
+              <span className="text-sm opacity-70">Average margin</span>
+              <span className="text-3xl font-semibold">{m?.averagePct != null ? `${m.averagePct}%` : "—"}</span>
             </div>
-            <p className="text-sm opacity-70">
-              {money(fc.foodCost)} of food and drink bought · {money(fc.sales)} in sales
+            <p className="text-xs opacity-60">
+              Menu price less plate cost, as a share of the price, averaged across dishes with a full cost. Plate costs use the latest prices paid and update whenever an
+              invoice is posted.
             </p>
-            {fc.salesDays < DAYS ? (
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Margin per dish · thinnest first</h2>
+            {m && m.dishes.length === 0 ? <Empty>No dish has a recipe and a menu price yet.</Empty> : null}
+            {m && m.dishes.length > 0 ? (
+              <div className={`${cardClass} overflow-x-auto p-0`}>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wide opacity-70 dark:border-white/15">
+                      <th className="px-3 py-2 font-semibold">Dish</th>
+                      <th className="px-3 py-2 text-right font-semibold">Price</th>
+                      <th className="px-3 py-2 text-right font-semibold">Cost</th>
+                      <th className="px-3 py-2 text-right font-semibold">Margin</th>
+                      <th className="px-3 py-2 text-right font-semibold">%</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/10 dark:divide-white/15">
+                    {m.dishes.map((d) => (
+                      <tr key={d.id}>
+                        <td className="px-3 py-2">
+                          <Link href={`${recipes}/${d.id}`} className="font-medium underline-offset-2 hover:underline">
+                            {d.name}
+                          </Link>
+                          {d.complete ? null : <span className="block text-xs text-amber-700 dark:text-amber-400">cost incomplete, so the margin shows too high</span>}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{money(d.menuPrice)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{money(d.cost)}</td>
+                        <td className={`px-3 py-2 text-right font-semibold tabular-nums ${d.margin < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{money(d.margin)}</td>
+                        <td className={`px-3 py-2 text-right tabular-nums ${d.margin < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{d.marginPct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {m && m.noPrice.length > 0 ? (
               <p className="text-sm text-amber-700 dark:text-amber-400">
-                Sales are entered for {fc.salesDays} of {DAYS} days, so this % is too high. Enter the missing days below.
+                No menu price, so no margin: {m.noPrice.slice(0, 8).map((d) => d.name).join(", ")}
+                {m.noPrice.length > 8 ? ` and ${m.noPrice.length - 8} more` : ""}.
               </p>
             ) : null}
-            <p className="text-xs opacity-60">
-              Based on posted invoices for food and drink items. Packaging and supplies are left out. This is what was bought, not yet what was used.
-            </p>
           </section>
 
           {week ? (
             <section className={`${cardClass} flex flex-col gap-1`}>
               <div className="flex items-baseline justify-between">
-                <span className="text-sm opacity-70">Last {week.days} days, from counts</span>
-                <span className="text-3xl font-semibold">{week.pct != null ? `${week.pct}%` : "—"}</span>
+                <span className="text-sm opacity-70">Used in the last {week.days} days, from counts</span>
+                <span className="text-3xl font-semibold">{week.itemsIncluded > 0 ? money(week.used) : "—"}</span>
               </div>
               {week.itemsIncluded === 0 ? (
                 <p className="text-sm opacity-70">
@@ -49,13 +86,8 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
                 <>
                   <p className="text-sm opacity-70">
                     {money(week.opening)} in stock at the start + {money(week.received)} delivered − {money(week.closing)} in stock now ={" "}
-                    <span className="font-semibold">{money(week.used)} used</span> · {money(week.sales)} in sales
+                    <span className="font-semibold">{money(week.used)} used</span>
                   </p>
-                  {week.salesDays < week.days ? (
-                    <p className="text-sm text-amber-700 dark:text-amber-400">
-                      Sales are entered for {week.salesDays} of {week.days} days, so this % is too high.
-                    </p>
-                  ) : null}
                   {week.itemsLeftOut > 0 ? (
                     <p className="text-sm text-amber-700 dark:text-amber-400">
                       {week.itemsLeftOut} food and drink item{week.itemsLeftOut === 1 ? " is" : "s are"} left out (not counted at both ends, or no price yet), so
@@ -75,27 +107,8 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
             </section>
           ) : null}
 
-          {can(site, "manager", "admin") ? (
-            <form action={saveSalesDayAction} className={`${cardClass} flex flex-col gap-3`}>
-              <h2 className="font-semibold">Enter a day&apos;s sales</h2>
-              <p className="text-sm opacity-70">Net sales from Toast, until the nightly import is connected.</p>
-              <input type="hidden" name="locationId" value={site.locationId} />
-              <div className="flex gap-2">
-                <Field label="Day">
-                  <input name="date" type="date" required defaultValue={fc.days.find((d) => d.sales == null)?.date ?? fc.days[0]?.date} className={inputClass} />
-                </Field>
-                <Field label="Net sales ($)">
-                  <input name="netSales" type="number" inputMode="decimal" min="0" step="0.01" required className={inputClass} />
-                </Field>
-              </div>
-              <button type="submit" className={secondaryButtonClass}>
-                Save sales
-              </button>
-            </form>
-          ) : null}
-
           <section className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">What moved it</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">What moved costs · last {DAYS} days</h2>
             {fc.movers.length === 0 && fc.topSpend.length === 0 ? <Empty>Nothing yet. This fills in as invoices are posted.</Empty> : null}
             {fc.foodCost > 0 || fc.foodCostBefore > 0 ? (
               <p className="text-sm">
@@ -175,13 +188,13 @@ export default sitePage(async function FoodCostPage({ params, searchParams }: Pa
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Day by day</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Bought day by day</h2>
             <ul className={`${cardClass} flex flex-col divide-y divide-black/10 text-sm dark:divide-white/15`}>
               {fc.days.map((d) => (
                 <li key={d.date} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
                   <span className="w-24">{d.label}</span>
                   <span className="flex-1 opacity-70">
-                    {d.sales != null ? `${money(d.sales)} sales` : "no sales entered"} · {money(d.foodCost)} bought
+                    {money(d.foodCost)} food and drink bought
                   </span>
                 </li>
               ))}

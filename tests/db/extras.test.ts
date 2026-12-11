@@ -330,8 +330,9 @@ describe("demo mode", () => {
       expect(s.belowPar).toBeGreaterThan(0);
       expect(s.openAlerts).toBeGreaterThan(0);
       expect(s.invoicesWaiting).toBe(2);
-      expect(s.money!.pct).toBeGreaterThan(20);
-      expect(s.money!.pct).toBeLessThan(40);
+      expect(s.money!.dishes).toBeGreaterThan(0);
+      expect(s.money!.marginPct).toBeGreaterThan(30);
+      expect(s.money!.marginPct).toBeLessThan(95);
     }
     // Real views never include demo locations, and other people cannot see them at all.
     const real = await as(ids.managerA, (q) => getCorpView(q));

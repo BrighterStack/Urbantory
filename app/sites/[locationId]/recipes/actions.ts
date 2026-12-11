@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { addRecipeLine, removeRecipeLine, saveRecipe, saveSalesDay } from "@/lib/recipes/data";
+import { addRecipeLine, removeRecipeLine, saveRecipe } from "@/lib/recipes/data";
 import { asServer, can, getSite } from "@/lib/db";
 import { act, checked, num, siteIdFrom, text, withNotice } from "@/lib/site";
 import { ToastError, applyToastPrices, getToastStatus, linkRecipeToToast, liveToast, syncToastMenu, toastAccess } from "@/lib/toast";
@@ -43,13 +43,6 @@ export async function removeRecipeLineAction(form: FormData) {
   const path = `/sites/${locationId}/recipes/${recipeId}`;
   const done = await act(locationId, path, (q) => removeRecipeLine(q, locationId, recipeId, text(form, "lineId")));
   redirect(withNotice(path, done ? "ok" : "error", done ? "Removed." : DENIED));
-}
-
-export async function saveSalesDayAction(form: FormData) {
-  const locationId = siteIdFrom(form);
-  const path = `/sites/${locationId}/food-cost`;
-  await act(locationId, path, (q) => saveSalesDay(q, locationId, text(form, "date"), num(form, "netSales")));
-  redirect(withNotice(path, "ok", "Sales saved."));
 }
 
 /** A manager pulls this site's menu from Toast now, instead of waiting for the hourly job. */

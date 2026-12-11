@@ -36,9 +36,9 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
               Whole batch: {money(r.cost.batchCost)} for {qty(r.yieldQty)} {r.yieldUnit ?? "portions"}
             </p>
           ) : null}
-          {r.costPct != null ? (
+          {r.margin != null ? (
             <p className="text-sm">
-              {r.costPct}% of the {money(r.menuPrice)} menu price
+              Margin <span className="font-semibold">{money(r.margin)}</span> ({r.marginPct}%) on the {money(r.menuPrice)} menu price
             </p>
           ) : null}
           {!r.cost.complete ? (
@@ -192,7 +192,7 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
               <input name="yieldUnit" maxLength={20} defaultValue={r?.yieldUnit ?? ""} className={inputClass} />
             </Field>
           </div>
-          <Field label="Menu price ($)" hint="For dishes. Used to show the food cost %.">
+          <Field label="Menu price ($)" hint="For dishes. Used to show the margin.">
             <input name="menuPrice" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={r?.menuPrice ?? ""} className={inputClass} />
           </Field>
           {r ? (

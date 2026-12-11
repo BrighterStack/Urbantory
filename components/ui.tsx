@@ -82,7 +82,7 @@ export function SiteShell({
     { href: `${base}/alerts`, label: "Alerts", icon: "alerts", group: "Daily", show: true, badge: site.openAlerts || undefined },
     { href: `${base}/invoices`, label: "Invoices", icon: "invoices", group: "Money", show: can(site, "buyer", "manager", "admin") },
     { href: `${base}/credits`, label: "Credits", icon: "credits", group: "Money", show: can(site, "buyer", "manager", "admin") },
-    { href: `${base}/food-cost`, label: "Food cost", icon: "foodcost", group: "Money", show: can(site, "buyer", "manager", "admin") },
+    { href: `${base}/food-cost`, label: "Margins", icon: "foodcost", group: "Money", show: can(site, "buyer", "manager", "admin") },
     { href: `${base}/recipes`, label: "Recipes", icon: "recipes", group: "Money", show: true },
     { href: `${base}/items`, label: "Items", icon: "items", group: "Catalog", show: true },
     { href: `${base}/suppliers`, label: "Suppliers", icon: "suppliers", group: "Catalog", show: true },

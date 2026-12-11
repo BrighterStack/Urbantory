@@ -13,7 +13,7 @@ The owner (Jack) is not a hands-on coder. Explain decisions in plain language, k
 - **Standalone app, own repo and database.** Signs in with BUN OS accounts. Sends alerts and reporting to BUN OS through an API; BUN OS delivers the texts/WhatsApp.
 - **All Urban Group sites.** Multi-location and multi-entity from day one. Every table carries a `location_id`. Each site has its own storage areas, counts and food cost.
 - **Per-site settings:** order approval (none / manager approves) and invoice posting (auto-post clean invoices / approve all / approve above a $ amount).
-- **Live food cost is the top priority feature** (phase 4): plate cost per dish updated on every invoice, food cost % daily.
+- **Live food cost is the top priority feature** (phase 4): plate cost per dish updated on every invoice, shown as **margin per dish** (menu price less plate cost). Sales are not tracked: no daily sales import and no food cost % of sales (decided 2026-12-10).
 - **Out of scope:** paying suppliers, paid/unpaid tracking, supplier statements, payment terms, kosher-certification tracking, catering-driven ordering, transfers between sites (skipped for now; one table to add later), labor/prime cost, accounting sync (later).
 
 ## Stack

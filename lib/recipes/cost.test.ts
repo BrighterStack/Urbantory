@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costPercent, costPerBaseUnit, costRecipes, type ItemCost } from "./cost";
+import { costPercent, costPerBaseUnit, costRecipes, margin, type ItemCost } from "./cost";
 
 const each = [{ unit: "each", factor: 1 }, { unit: "case", factor: 48 }];
 const lb = [{ unit: "lb", factor: 1 }];
@@ -85,5 +85,14 @@ describe("plate cost", () => {
     expect(costPercent(1.5, 6)).toBe(25);
     expect(costPercent(1.5, null)).toBeNull();
     expect(costPercent(1.5, 0)).toBeNull();
+  });
+});
+
+describe("margin on a dish", () => {
+  it("is the menu price less the plate cost", () => {
+    expect(margin(1.5, 6)).toEqual({ amount: 4.5, pct: 75 });
+    expect(margin(7, 6)).toEqual({ amount: -1, pct: -16.7 });
+    expect(margin(1.5, null)).toBeNull();
+    expect(margin(1.5, 0)).toBeNull();
   });
 });

@@ -29,7 +29,11 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
                 {money(r.cost.cost)}
                 {r.isSubRecipe ? ` / ${r.yieldUnit ?? "unit"}` : ""}
               </span>
-              {r.costPct != null ? <span className="block opacity-70">{r.costPct}% food cost</span> : null}
+              {r.margin != null ? (
+                <span className="block opacity-70">
+                  {money(r.margin)} margin · {r.marginPct}%
+                </span>
+              ) : null}
             </span>
           </Link>
         </li>

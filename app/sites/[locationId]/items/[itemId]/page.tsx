@@ -34,7 +34,7 @@ export default sitePage(async function ItemPage({ params, searchParams }: PagePr
           <Field label="Item name">
             <input name="name" required maxLength={120} defaultValue={item?.name} className={inputClass} />
           </Field>
-          <Field label="Cost group" hint="Food cost % leaves out packaging and supplies.">
+          <Field label="Cost group" hint="Spend reports keep food and drink apart from packaging and supplies.">
             <select name="costGroup" required defaultValue={item?.costGroup ?? "food"} className={`${inputClass} capitalize`}>
               {COST_GROUPS.map((g) => (
                 <option key={g} value={g}>
