@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { addRecipeLine, removeRecipeLine, saveRecipe } from "@/lib/recipes/data";
+import { addRecipeLine, removeRecipeLine, saveRecipe, updateRecipeLine } from "@/lib/recipes/data";
 import { asServer, can, getSite } from "@/lib/db";
 import { act, checked, num, siteIdFrom, text, withNotice } from "@/lib/site";
 import { ToastError, applyToastPrices, getToastStatus, linkRecipeToToast, liveToast, syncToastMenu, toastAccess } from "@/lib/toast";
@@ -34,9 +34,17 @@ export async function addRecipeLineAction(form: FormData) {
   const recipeId = text(form, "recipeId");
   const path = `/sites/${locationId}/recipes/${recipeId}`;
   await act(locationId, path, (q) =>
-    addRecipeLine(q, locationId, recipeId, { source: text(form, "source"), qty: num(form, "qty"), unit: text(form, "unit") }),
+    addRecipeLine(q, locationId, recipeId, { source: text(form, "source"), qty: num(form, "qty"), unit: text(form, "unit"), wastePct: num(form, "wastePct") }),
   );
   redirect(withNotice(path, "ok", "Added."));
+}
+
+export async function updateRecipeLineAction(form: FormData) {
+  const locationId = siteIdFrom(form);
+  const recipeId = text(form, "recipeId");
+  const path = `/sites/${locationId}/recipes/${recipeId}`;
+  const done = await act(locationId, path, (q) => updateRecipeLine(q, locationId, recipeId, text(form, "lineId"), { qty: num(form, "qty"), wastePct: num(form, "wastePct") }));
+  redirect(withNotice(path, done ? "ok" : "error", done ? "Saved." : DENIED));
 }
 
 export async function removeRecipeLineAction(form: FormData) {

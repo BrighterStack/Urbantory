@@ -4,7 +4,7 @@ import { can } from "@/lib/db";
 import { getMargins, listItemCosts, listRecipes } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
 import { listToastMenu } from "@/lib/toast";
-import { addRecipeLineAction, linkToastAction, removeRecipeLineAction, saveRecipeAction } from "../actions";
+import { addRecipeLineAction, linkToastAction, removeRecipeLineAction, updateRecipeLineAction, saveRecipeAction } from "../actions";
 
 export default sitePage(async function RecipePage({ params, searchParams }: PageProps<"/sites/[locationId]/recipes/[recipeId]">) {
   const { locationId, recipeId } = await params;
@@ -17,6 +17,17 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
   }));
   const r = isNew ? null : data.recipes.find((x) => x.id === recipeId);
   const dish = r ? data.margins.dishes.find((d) => d.id === r.id) : null;
+  // What one ingredient line adds to the batch, waste included. Null when it cannot be priced yet.
+  const lineCost = (l: { itemId: string | null; subRecipeId: string | null; qty: number; unit: string; wastePct: number }): number | null => {
+    const amount = l.qty * (1 + l.wastePct / 100);
+    if (l.subRecipeId) {
+      const sub = data.recipes.find((x) => x.id === l.subRecipeId);
+      return sub ? amount * sub.cost.cost : null;
+    }
+    const item = data.items.find((i) => i.itemId === l.itemId);
+    const unit = item?.units.find((u) => u.unit.trim().toLowerCase() === l.unit.trim().toLowerCase());
+    return item?.costPerBase != null && unit ? amount * unit.factor * item.costPerBase : null;
+  };
   if (!isNew && !r) notFound();
   const canEdit = can(site, "manager", "admin");
   const soldAs = r ? data.toast.find((t) => t.recipeId === r.id) ?? null : null;
@@ -69,20 +80,36 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
                   <tr>
                     <th>Ingredient</th>
                     <th className="num w-24">How much</th>
-                    <th className="w-24">Unit</th>
+                    <th className="w-20">Unit</th>
+                    <th className="num w-24">Waste %</th>
+                    <th className="num w-24">Cost</th>
                     <th>Kind</th>
-                    {canEdit ? <th className="w-24" /> : null}
+                    {canEdit ? <th className="w-36" /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {r.lines.map((l) => (
                     <tr key={l.id}>
                       <td className="text font-medium">{l.name}</td>
-                      <td className="text num">{qty(l.qty)}</td>
+                      <td className="num">
+                        {canEdit ? <input form={`line-${l.id}`} name="qty" type="number" inputMode="decimal" min="0" step="any" required defaultValue={l.qty} aria-label={`How much ${l.name}`} /> : <span className="text">{qty(l.qty)}</span>}
+                      </td>
                       <td className="text">{l.unit}</td>
+                      <td className="num">
+                        {canEdit ? <input form={`line-${l.id}`} name="wastePct" type="number" inputMode="decimal" min="0" max="99" step="any" defaultValue={l.wastePct || ""} placeholder="0" aria-label={`Waste % for ${l.name}`} /> : <span className="text">{l.wastePct ? `${l.wastePct}%` : "—"}</span>}
+                      </td>
+                      <td className="text num">{lineCost(l) != null ? money(lineCost(l)) : "—"}</td>
                       <td className="text text-muted">{l.subRecipeId ? "Made in-house" : "Item"}</td>
                       {canEdit ? (
-                        <td className="text">
+                        <td className="text flex items-center gap-3">
+                          <form id={`line-${l.id}`} action={updateRecipeLineAction}>
+                            <input type="hidden" name="locationId" value={site.locationId} />
+                            <input type="hidden" name="recipeId" value={r.id} />
+                            <input type="hidden" name="lineId" value={l.id} />
+                            <button type="submit" className="underline">
+                              Save
+                            </button>
+                          </form>
                           <form action={removeRecipeLineAction}>
                             <input type="hidden" name="locationId" value={site.locationId} />
                             <input type="hidden" name="recipeId" value={r.id} />
@@ -126,6 +153,10 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
                       <td>
                         <input form="line-new" name="unit" maxLength={20} placeholder="oz" aria-label="Unit" />
                       </td>
+                      <td className="num">
+                        <input form="line-new" name="wastePct" type="number" inputMode="decimal" min="0" max="99" step="any" placeholder="0" aria-label="Waste %" />
+                      </td>
+                      <td />
                       <td className="text text-xs text-muted">Unit: one of the item&apos;s units. Leave empty for in-house.</td>
                       <td className="text">
                         <form id="line-new" action={addRecipeLineAction}>

@@ -64,7 +64,7 @@ export type RecipeRow = {
 };
 
 type RecipeBase = Omit<RecipeRow, "cost" | "costPct" | "margin" | "marginPct"> & { lines: RecipeLine[] };
-export type RecipeLine = { id: string; itemId: string | null; subRecipeId: string | null; name: string; qty: number; unit: string };
+export type RecipeLine = { id: string; itemId: string | null; subRecipeId: string | null; name: string; qty: number; unit: string; wastePct: number };
 
 async function loadRecipes(q: Queryable, locationId: string): Promise<RecipeBase[]> {
   return rows<RecipeBase>(
@@ -73,7 +73,7 @@ async function loadRecipes(q: Queryable, locationId: string): Promise<RecipeBase
             r.menu_price::float8 as "menuPrice", r.active,
             r.target_margin_type as "targetType", r.target_margin_value::float8 as "targetValue",
             coalesce((select json_agg(json_build_object('id', l.id, 'itemId', l.item_id, 'subRecipeId', l.sub_recipe_id,
-                                                        'name', coalesce(it.name, sr.name), 'qty', l.qty::float8, 'unit', l.unit)
+                                                        'name', coalesce(it.name, sr.name), 'qty', l.qty::float8, 'unit', l.unit, 'wastePct', l.waste_pct::float8)
                                       order by l.created_at, l.id)
                       from recipe_line l left join item it on it.id = l.item_id left join recipe sr on sr.id = l.sub_recipe_id
                       where l.recipe_id = r.id), '[]'::json) as lines
@@ -234,8 +234,10 @@ export async function addRecipeLine(
   q: Queryable,
   locationId: string,
   recipeId: string,
-  input: { source: string; qty: number | null; unit: string },
+  input: { source: string; qty: number | null; unit: string; wastePct?: number | null },
 ): Promise<boolean> {
+  const waste = input.wastePct ?? 0;
+  if (!(waste >= 0 && waste < 100)) throw new UserError("Waste must be between 0 and 99%.");
   const [kind, id] = input.source.split(":");
   if (!isUuid(id) || !isUuid(recipeId) || (kind !== "item" && kind !== "recipe")) throw new UserError("Choose an ingredient.");
   if (!(input.qty != null && input.qty > 0)) throw new UserError("Enter how much goes in.");
@@ -253,9 +255,19 @@ export async function addRecipeLine(
   }
   const res = await rows(
     q,
-    `insert into recipe_line (location_id, recipe_id, item_id, sub_recipe_id, qty, unit) values ($1, $2, $3, $4, $5, $6) returning id`,
-    [locationId, recipeId, kind === "item" ? id : null, kind === "recipe" ? id : null, input.qty, unit],
+    `insert into recipe_line (location_id, recipe_id, item_id, sub_recipe_id, qty, unit, waste_pct) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [locationId, recipeId, kind === "item" ? id : null, kind === "recipe" ? id : null, input.qty, unit, waste],
   );
+  return res.length > 0;
+}
+
+/** Change how much of an ingredient goes in and its waste %. */
+export async function updateRecipeLine(q: Queryable, locationId: string, recipeId: string, lineId: string, input: { qty: number | null; wastePct: number | null }): Promise<boolean> {
+  if (!isUuid(lineId)) return false;
+  if (!(input.qty != null && input.qty > 0)) throw new UserError("Enter how much goes in.");
+  const waste = input.wastePct ?? 0;
+  if (!(waste >= 0 && waste < 100)) throw new UserError("Waste must be between 0 and 99%.");
+  const res = await rows(q, `update recipe_line set qty = $4, waste_pct = $5 where location_id = $1 and recipe_id = $2 and id = $3 returning id`, [locationId, recipeId, lineId, input.qty, waste]);
   return res.length > 0;
 }
 

@@ -123,7 +123,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                   <th className="px-3 py-3 text-right font-semibold">Invoices</th>
                   <th className="px-3 py-3 text-right font-semibold">Alerts</th>
                   <th className="px-3 py-3 text-right font-semibold">Margin</th>
-                  <th className="px-4 py-3 text-right font-semibold">Bought</th>
+                  <th className="px-4 py-3 text-right font-semibold">Below target</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -151,15 +151,15 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                     <td className="px-3 py-3 text-right tabular-nums">
                       {s.money ? pct(s.money.marginPct) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{s.money ? money(s.money.foodCost) : "—"}</td>
+                    <td className={`px-4 py-3 text-right tabular-nums ${s.money?.below ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>{s.money ? s.money.below : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="text-xs text-muted">
-            Margin is the average across dishes of menu price less plate cost, as a share of the price. Bought is food and drink over the last {corp.days} days. — means no
-            dish has a price and a full cost yet, or you don&apos;t buy or manage there.
+            Margin is the average across dishes of menu price less plate cost, as a share of the price. Below target counts dishes under their target margin. — means no dish has a
+            price and a full cost yet, or you don&apos;t buy or manage there.
           </p>
         </section>
 

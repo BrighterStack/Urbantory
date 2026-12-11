@@ -1,6 +1,6 @@
 import { listSiteOverview, type SiteOverview } from "./data";
 import type { Queryable } from "./db";
-import { getFoodCost, getMargins } from "./recipes/data";
+import { getMargins } from "./recipes/data";
 
 // The corp view: every location the signed-in person can open, side by side, plus what needs
 // attention anywhere. Everything is read as that person, so the database only returns the
@@ -9,7 +9,7 @@ import { getFoodCost, getMargins } from "./recipes/data";
 export type CorpSite = SiteOverview & {
   invoicesWaiting: number;
   /** Margin and spend are only loaded where the person buys or manages. */
-  money: { marginPct: number | null; dishes: number; foodCost: number } | null;
+  money: { marginPct: number | null; dishes: number; below: number } | null;
 };
 export type CorpAlert = { id: string; type: string; payload: Record<string, unknown>; locationId: string; locationName: string; brand: "bun" | "bao"; createdAt: string };
 export type CorpInvoice = { id: string; status: string; supplierName: string | null; invoiceNumber: string | null; total: number | null; locationId: string; locationName: string; brand: "bun" | "bao" };
@@ -38,12 +38,11 @@ export async function getCorpView(q: Queryable, demo = false): Promise<CorpView>
   const sites: CorpSite[] = [];
   for (const s of overview) {
     const seesMoney = s.roles.some((r) => r === "buyer" || r === "manager" || r === "admin");
-    const fc = seesMoney ? await getFoodCost(q, s.locationId, DAYS) : null;
     const m = seesMoney ? await getMargins(q, s.locationId) : null;
     sites.push({
       ...s,
       invoicesWaiting: waiting.get(s.locationId) ?? 0,
-      money: fc && m ? { marginPct: m.averagePct, dishes: m.dishes.filter((d) => d.complete).length, foodCost: fc.foodCost } : null,
+      money: m ? { marginPct: m.averagePct, dishes: m.dishes.filter((d) => d.complete).length, below: m.dishes.filter((d) => d.below).length } : null,
     });
   }
 

@@ -31,7 +31,8 @@ export type RecipeForCost = {
   id: string;
   name: string;
   yieldQty: number;
-  lines: { itemId: string | null; subRecipeId: string | null; qty: number; unit: string }[];
+  /** wastePct: extra lost to trim or spoilage, on top of qty. 2 means qty x 1.02 is bought for the plate. */
+  lines: { itemId: string | null; subRecipeId: string | null; qty: number; unit: string; wastePct?: number }[];
 };
 
 export type RecipeCost = {
@@ -62,6 +63,7 @@ export function costRecipes(recipes: RecipeForCost[], items: ItemCost[]): Map<st
     let total = 0;
     const missing: string[] = [];
     for (const line of recipe.lines) {
+      const withWaste = line.qty * (1 + (line.wastePct ?? 0) / 100);
       if (line.itemId) {
         const item = itemById.get(line.itemId);
         const unit = item?.units.find((u) => norm(u.unit) === norm(line.unit));
@@ -69,10 +71,10 @@ export function costRecipes(recipes: RecipeForCost[], items: ItemCost[]): Map<st
         else if (!item.reviewed) missing.push(`${item.name} has not been checked yet`);
         else if (item.costPerBase == null) missing.push(`${item.name} has no price yet`);
         else if (!unit) missing.push(`${item.name} is not counted in "${line.unit}"`);
-        else total += line.qty * unit.factor * item.costPerBase;
+        else total += withWaste * unit.factor * item.costPerBase;
       } else if (line.subRecipeId) {
         const sub = cost(line.subRecipeId);
-        total += line.qty * sub.cost;
+        total += withWaste * sub.cost;
         for (const m of sub.missing) if (!missing.includes(m)) missing.push(m);
       }
     }

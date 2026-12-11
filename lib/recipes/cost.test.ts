@@ -112,3 +112,16 @@ describe("target margins", () => {
     expect(belowTarget(3, null, { type: "pct", value: 70 })).toBe(false);
   });
 });
+
+describe("waste on an ingredient", () => {
+  it("costs the amount plus its waste", () => {
+    const items: ItemCost[] = [{ itemId: "cuke", name: "Cucumber", reviewed: true, units: [{ unit: "lb", factor: 1 }], costPerBase: 2 }];
+    const recipes = [
+      { id: "plain", name: "Plain", yieldQty: 1, lines: [{ itemId: "cuke", subRecipeId: null, qty: 0.8, unit: "lb" }] },
+      { id: "waste", name: "With waste", yieldQty: 1, lines: [{ itemId: "cuke", subRecipeId: null, qty: 0.8, unit: "lb", wastePct: 2 }] },
+    ];
+    const costs = costRecipes(recipes, items);
+    expect(costs.get("plain")!.cost).toBe(1.6);
+    expect(costs.get("waste")!.cost).toBe(1.632);
+  });
+});

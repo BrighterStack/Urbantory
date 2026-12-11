@@ -77,7 +77,7 @@ export default sitePage(async function SiteHome({ params, searchParams }: PagePr
   const others: { show: boolean; href: string; icon: IconName; title: string; detail: string }[] = [
     { show: buys, href: `${base}/invoices`, icon: "invoices", title: "Invoices", detail: "Upload, check and post" },
     { show: buys, href: `${base}/credits`, icon: "credits", title: "Credits", detail: `${s.openCredits} to request` },
-    { show: buys, href: `${base}/food-cost`, icon: "foodcost", title: "Margins", detail: "Margin per dish and what moved it" },
+    { show: buys, href: `${base}/food-cost`, icon: "foodcost", title: "Margins", detail: "What each dish costs and keeps" },
     { show: true, href: `${base}/recipes`, icon: "recipes", title: "Recipes", detail: "Plate cost per dish" },
     { show: true, href: `${base}/items`, icon: "items", title: "Items", detail: plural(s.items, "item", "items") },
     { show: true, href: `${base}/suppliers`, icon: "suppliers", title: "Suppliers", detail: plural(s.suppliers, "supplier", "suppliers") },
