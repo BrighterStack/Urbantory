@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UserError, saveItem, saveSupplier, saveSupplierItem } from "@/lib/data";
 import { withUser, type Queryable } from "@/lib/db";
 import { createInvoice } from "@/lib/invoices/data";
-import { addRecipeLine, getFoodCost, listRecipes, removeRecipeLine, saveRecipe, saveSalesDay } from "@/lib/recipes/data";
+import { addRecipeLine, getFoodCost, getMargins, listRecipes, syncMarginAlerts, removeRecipeLine, saveRecipe, saveSalesDay } from "@/lib/recipes/data";
 import { createPgTestDb, ids } from "./helpers";
 
 // Recipes, plate cost and food cost %, with the security rules on. Synthetic data only.
@@ -107,5 +107,54 @@ describe("recipes", () => {
     expect(await as(ids.buyerA, (q) => removeRecipeLine(q, ids.siteA, burger, sauceLine.id))).toBe(false);
     expect(await as(ids.managerA, (q) => removeRecipeLine(q, ids.siteA, burger, sauceLine.id))).toBe(true);
     expect((await as(ids.managerA, (q) => listRecipes(q, ids.siteA))).find((r) => r.id === burger)!.cost.cost).toBe(0.525);
+  });
+});
+
+describe("target margins", () => {
+  const open = async () =>
+    (await conn.query(`select payload from alert where location_id = $1 and type = 'margin_below_target' and resolved_at is null`, [ids.siteA])).rows as { payload: Record<string, unknown> }[];
+  const burger = async () => (await as(ids.managerA, (q) => listRecipes(q, ids.siteA))).find((r) => r.name === "Classic Burger")!;
+  const save = async (targetType: "pct" | "amount" | null, targetValue: number | null) => {
+    const b = await burger();
+    await as(ids.managerA, (q) => saveRecipe(q, ids.siteA, { id: b.id, name: b.name, isSubRecipe: false, yieldQty: 1, yieldUnit: "", menuPrice: 8, active: true, targetType, targetValue }));
+  };
+
+  it("no target, no alert", async () => {
+    await as(ids.managerA, (q) => syncMarginAlerts(q, ids.siteA));
+    expect(await open()).toHaveLength(0);
+    const m = await as(ids.buyerA, (q) => getMargins(q, ids.siteA));
+    expect(m.dishes[0]).toMatchObject({ name: "Classic Burger", target: null, below: false, suggestedPrice: null });
+  });
+
+  it("a dish below its own target is flagged with the price that fixes it, once", async () => {
+    await save("amount", 7.9); // an $8 dish cannot keep $7.90
+    const m = await as(ids.buyerA, (q) => getMargins(q, ids.siteA, { creep: true }));
+    const d = m.dishes[0];
+    expect(d.below).toBe(true);
+    expect(d.target).toEqual({ type: "amount", value: 7.9, own: true });
+    expect(d.suggestedPrice).toBeCloseTo(d.cost + 7.9, 1);
+    expect(d.costBefore).not.toBeNull();
+    await as(ids.buyerA, (q) => syncMarginAlerts(q, ids.siteA));
+    await as(ids.buyerA, (q) => syncMarginAlerts(q, ids.siteA));
+    const alerts = await open();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].payload).toMatchObject({ recipe_name: "Classic Burger", target_type: "amount", target: 7.9, menu_price: 8 });
+  });
+
+  it("the alert closes itself when the dish is back on target, and the site default applies when the dish has none", async () => {
+    await save(null, null);
+    await conn.query(`update location set target_margin_pct = 50 where id = $1`, [ids.siteA]);
+    await as(ids.buyerA, (q) => syncMarginAlerts(q, ids.siteA));
+    expect(await open()).toHaveLength(0);
+    const d = (await as(ids.buyerA, (q) => getMargins(q, ids.siteA))).dishes[0];
+    expect(d.target).toEqual({ type: "pct", value: 50, own: false });
+    expect(d.below).toBe(false);
+  });
+
+  it("a counter cannot raise margin alerts", async () => {
+    await conn.query(`update location set target_margin_pct = 99 where id = $1`, [ids.siteA]);
+    await as(ids.counterA, (q) => syncMarginAlerts(q, ids.siteA));
+    expect(await open()).toHaveLength(0);
+    await conn.query(`update location set target_margin_pct = null where id = $1`, [ids.siteA]);
   });
 });

@@ -106,3 +106,20 @@ export function margin(cost: number, price: number | null): { amount: number; pc
   if (price == null || !(price > 0)) return null;
   return { amount: Math.round((price - cost) * 100) / 100, pct: Math.round(((price - cost) / price) * 1000) / 10 };
 }
+
+/** What a dish should keep after its plate cost: a share of the menu price, or dollars per dish. */
+export type MarginTarget = { type: "pct" | "amount"; value: number };
+
+/** The price that would give exactly the target margin at this cost, to the cent. */
+export function suggestedPrice(cost: number, target: MarginTarget): number | null {
+  if (!(cost > 0) || !(target.value > 0)) return null;
+  if (target.type === "amount") return Math.ceil((cost + target.value) * 100 - 1e-6) / 100;
+  return target.value < 100 ? Math.ceil((cost / (1 - target.value / 100)) * 100 - 1e-6) / 100 : null;
+}
+
+/** True when the dish keeps less than its target at this price. */
+export function belowTarget(cost: number, price: number | null, target: MarginTarget): boolean {
+  const m = margin(cost, price);
+  if (!m) return false;
+  return target.type === "amount" ? m.amount < target.value - 0.005 : m.pct < target.value - 0.05;
+}

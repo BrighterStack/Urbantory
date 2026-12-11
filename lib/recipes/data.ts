@@ -1,6 +1,6 @@
 import { UserError, isUuid } from "@/lib/data";
 import type { Queryable } from "@/lib/db";
-import { costPercent, costPerBaseUnit, costRecipes, margin, type ItemCost, type RecipeCost, type RecipeForCost } from "./cost";
+import { belowTarget, costPercent, costPerBaseUnit, costRecipes, margin, suggestedPrice, type MarginTarget, type ItemCost, type RecipeCost, type RecipeForCost } from "./cost";
 
 // Recipes, plate cost, margins and spend. Runs as the signed-in person (security rules apply).
 
@@ -8,8 +8,11 @@ async function rows<T>(q: Queryable, text: string, params: unknown[] = []): Prom
   return (await q.query(text, params)).rows as T[];
 }
 
-/** Every item with the latest price paid for it, per base unit. */
-export async function listItemCosts(q: Queryable, locationId: string): Promise<ItemCost[]> {
+/**
+ * Every item with the latest price paid for it, per base unit. With daysAgo, the price as it
+ * stood that many days ago instead (a product with no price that old uses its earliest one).
+ */
+export async function listItemCosts(q: Queryable, locationId: string, daysAgo: number | null = null): Promise<ItemCost[]> {
   const items = await rows<{
     itemId: string;
     name: string;
@@ -22,12 +25,16 @@ export async function listItemCosts(q: Queryable, locationId: string): Promise<I
             coalesce((select json_agg(json_build_object('unit', u.unit, 'factor', u.to_base_factor::float8) order by u.position)
                       from item_unit u where u.item_id = it.id), '[]'::json) as units,
             -- most recently priced supplier first
-            coalesce((select json_agg(json_build_object('pricedBy', si.priced_by::text, 'lastPrice', si.last_price::float8,
+            coalesce((select json_agg(json_build_object('pricedBy', si.priced_by::text, 'lastPrice', (case when $2::int is null then si.last_price else coalesce(
+                                                          (select ph.price from price_history ph where ph.supplier_item_id = si.id and ph.effective_date <= current_date - $2::int
+                                                           order by ph.effective_date desc, ph.created_at desc limit 1),
+                                                          (select ph.price from price_history ph where ph.supplier_item_id = si.id order by ph.effective_date, ph.created_at limit 1),
+                                                          si.last_price) end)::float8,
                                                         'unitsPerPack', si.units_per_pack::float8)
                                       order by (select max(ph.created_at) from price_history ph where ph.supplier_item_id = si.id) desc nulls last)
                       from supplier_item si where si.item_id = it.id and si.active and si.last_price is not null), '[]'::json) as suppliers
      from item it where it.location_id = $1 and it.active order by it.name`,
-    [locationId],
+    [locationId, daysAgo],
   );
   return items.map((i) => ({
     itemId: i.itemId,
@@ -48,6 +55,9 @@ export type RecipeRow = {
   active: boolean;
   cost: RecipeCost;
   costPct: number | null;
+  /** The dish's own target margin, when it has one (otherwise the site's default applies). */
+  targetType: "pct" | "amount" | null;
+  targetValue: number | null;
   /** Menu price minus plate cost, and that as a share of the price. Null without a menu price. */
   margin: number | null;
   marginPct: number | null;
@@ -61,6 +71,7 @@ async function loadRecipes(q: Queryable, locationId: string): Promise<RecipeBase
     q,
     `select r.id, r.name, r.is_sub_recipe as "isSubRecipe", r.yield_qty::float8 as "yieldQty", r.yield_unit as "yieldUnit",
             r.menu_price::float8 as "menuPrice", r.active,
+            r.target_margin_type as "targetType", r.target_margin_value::float8 as "targetValue",
             coalesce((select json_agg(json_build_object('id', l.id, 'itemId', l.item_id, 'subRecipeId', l.sub_recipe_id,
                                                         'name', coalesce(it.name, sr.name), 'qty', l.qty::float8, 'unit', l.unit)
                                       order by l.created_at, l.id)
@@ -81,28 +92,96 @@ export async function listRecipes(q: Queryable, locationId: string): Promise<(Re
   });
 }
 
+export type MarginDish = {
+  id: string;
+  name: string;
+  menuPrice: number;
+  cost: number;
+  margin: number;
+  marginPct: number;
+  complete: boolean;
+  /** The target that applies: the dish's own, else the site's default, else none. */
+  target: (MarginTarget & { own: boolean }) | null;
+  /** The price that would meet the target at today's cost. */
+  suggestedPrice: number | null;
+  below: boolean;
+  /** Plate cost at the prices of CREEP_DAYS ago (only when asked for). */
+  costBefore: number | null;
+};
 export type Margins = {
-  /** Active dishes with a menu price, thinnest margin first. */
-  dishes: { id: string; name: string; menuPrice: number; cost: number; margin: number; marginPct: number; complete: boolean }[];
+  /** Active dishes with a menu price: below target first, then thinnest margin first. */
+  dishes: MarginDish[];
   /** Plain average across dishes whose cost is complete. Null when there are none. */
   averagePct: number | null;
   /** Active dishes left out because they have no menu price. */
   noPrice: { id: string; name: string }[];
+  siteTargetPct: number | null;
 };
 
-/** Margin per dish from the latest prices paid. Needs no sales figures. */
-export async function getMargins(q: Queryable, locationId: string): Promise<Margins> {
-  const active = (await listRecipes(q, locationId)).filter((r) => !r.isSubRecipe && r.active);
+export const CREEP_DAYS = 30;
+
+/** Margin per dish from the latest prices paid, against its target. Needs no sales figures. */
+export async function getMargins(q: Queryable, locationId: string, opts: { creep?: boolean } = {}): Promise<Margins> {
+  const siteTargetPct = (await rows<{ t: number | null }>(q, `select target_margin_pct::float8 as t from location where id = $1`, [locationId]))[0]?.t ?? null;
+  const all = await listRecipes(q, locationId);
+  const active = all.filter((r) => !r.isSubRecipe && r.active);
+  const before = opts.creep ? costRecipes(all as RecipeForCost[], await listItemCosts(q, locationId, CREEP_DAYS)) : null;
   const dishes = active
     .filter((r) => r.menuPrice != null && r.margin != null && r.marginPct != null)
-    .map((r) => ({ id: r.id, name: r.name, menuPrice: r.menuPrice as number, cost: r.cost.cost, margin: r.margin as number, marginPct: r.marginPct as number, complete: r.cost.complete }))
-    .sort((a, b) => a.marginPct - b.marginPct);
+    .map((r): MarginDish => {
+      const target: MarginDish["target"] =
+        r.targetType && r.targetValue != null ? { type: r.targetType, value: r.targetValue, own: true } : siteTargetPct != null ? { type: "pct", value: siteTargetPct, own: false } : null;
+      return {
+        id: r.id,
+        name: r.name,
+        menuPrice: r.menuPrice as number,
+        cost: r.cost.cost,
+        margin: r.margin as number,
+        marginPct: r.marginPct as number,
+        complete: r.cost.complete,
+        target,
+        suggestedPrice: target ? suggestedPrice(r.cost.cost, target) : null,
+        below: target != null && r.cost.complete && belowTarget(r.cost.cost, r.menuPrice, target),
+        costBefore: before?.get(r.id)?.cost ?? null,
+      };
+    })
+    .sort((x, y) => Number(y.below) - Number(x.below) || x.marginPct - y.marginPct);
   const sure = dishes.filter((d) => d.complete);
   return {
     dishes,
     averagePct: sure.length ? Math.round((sure.reduce((n, d) => n + d.marginPct, 0) / sure.length) * 10) / 10 : null,
     noPrice: active.filter((r) => r.menuPrice == null).map((r) => ({ id: r.id, name: r.name })),
+    siteTargetPct,
   };
+}
+
+/**
+ * Opens an alert for each dish below its target margin and closes the ones that are back on
+ * target. Does nothing (and costs nothing) at a site where no target is set.
+ */
+export async function syncMarginAlerts(q: Queryable, locationId: string): Promise<void> {
+  const any = await rows(
+    q,
+    `select 1 from location l where l.id = $1 and (l.target_margin_pct is not null
+       or exists (select 1 from recipe r where r.location_id = l.id and r.target_margin_type is not null)
+       or exists (select 1 from alert a where a.location_id = l.id and a.type = 'margin_below_target' and a.resolved_at is null))`,
+    [locationId],
+  );
+  if (!any.length) return;
+  const below = (await getMargins(q, locationId)).dishes
+    .filter((d) => d.below && d.target)
+    .map((d) => ({
+      recipe_id: d.id,
+      recipe_name: d.name,
+      menu_price: d.menuPrice,
+      cost: Math.round(d.cost * 100) / 100,
+      margin: d.margin,
+      margin_pct: d.marginPct,
+      target_type: d.target!.type,
+      target: d.target!.value,
+      suggested_price: d.suggestedPrice,
+    }));
+  await q.query(`select app.sync_margin_alerts($1, $2::jsonb)`, [locationId, JSON.stringify(below)]);
 }
 
 export type RecipeInput = {
@@ -113,6 +192,9 @@ export type RecipeInput = {
   yieldUnit: string;
   menuPrice: number | null;
   active: boolean;
+  /** The dish's own target margin. Left out or empty means the site's default. */
+  targetType?: "pct" | "amount" | null;
+  targetValue?: number | null;
 };
 
 export async function saveRecipe(q: Queryable, locationId: string, input: RecipeInput): Promise<string | null> {
@@ -121,19 +203,23 @@ export async function saveRecipe(q: Queryable, locationId: string, input: Recipe
   const yieldQty = input.yieldQty ?? 1;
   if (!(yieldQty > 0)) throw new UserError("Yield must be more than 0.");
   if (input.isSubRecipe && !input.yieldUnit.trim()) throw new UserError("Say what the yield is measured in (for example oz).");
-  const values = [locationId, name, input.isSubRecipe, yieldQty, input.yieldUnit.trim() || null, input.isSubRecipe ? null : input.menuPrice, input.active];
+  const hasTarget = !input.isSubRecipe && input.targetValue != null && (input.targetType === "pct" || input.targetType === "amount");
+  if (hasTarget && !((input.targetValue as number) > 0)) throw new UserError("A target margin must be more than 0.");
+  if (hasTarget && input.targetType === "pct" && (input.targetValue as number) >= 100) throw new UserError("A target margin % must be under 100.");
+  const values = [locationId, name, input.isSubRecipe, yieldQty, input.yieldUnit.trim() || null, input.isSubRecipe ? null : input.menuPrice, input.active, hasTarget ? input.targetType : null, hasTarget ? input.targetValue : null];
   try {
     const res = input.id
       ? await rows<{ id: string }>(
           q,
-          `update recipe set name = $2, is_sub_recipe = $3, yield_qty = $4, yield_unit = $5, menu_price = $6, active = $7
-           where location_id = $1 and id = $8 returning id`,
+          `update recipe set name = $2, is_sub_recipe = $3, yield_qty = $4, yield_unit = $5, menu_price = $6, active = $7,
+                  target_margin_type = $8, target_margin_value = $9
+           where location_id = $1 and id = $10 returning id`,
           [...values, input.id],
         )
       : await rows<{ id: string }>(
           q,
-          `insert into recipe (location_id, name, is_sub_recipe, yield_qty, yield_unit, menu_price, active)
-           values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+          `insert into recipe (location_id, name, is_sub_recipe, yield_qty, yield_unit, menu_price, active, target_margin_type, target_margin_value)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
           values,
         );
     return res[0]?.id ?? null;

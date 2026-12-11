@@ -20,6 +20,8 @@ export async function saveRecipeAction(form: FormData) {
       yieldQty: num(form, "yieldQty"),
       yieldUnit: text(form, "yieldUnit"),
       menuPrice: num(form, "menuPrice"),
+      targetType: text(form, "targetType") === "amount" ? "amount" : "pct",
+      targetValue: num(form, "targetValue"),
       active: id ? checked(form, "active") : true,
     }),
   );

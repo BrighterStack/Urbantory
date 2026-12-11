@@ -93,6 +93,8 @@ export async function saveSettingsAction(formData: FormData) {
   };
   const threshold = number("invoiceApprovalThreshold");
   const jump = number("priceJumpPct");
+  const targetMargin = number("targetMarginPct");
+  if (targetMargin != null && !(targetMargin > 0 && targetMargin < 100)) back(locationId, "error", "A target margin must be between 1 and 99%.");
   const day = number("weeklyCountDay");
   if (day != null && !(Number.isInteger(day) && day >= 0 && day <= 6)) back(locationId, "error", "Choose a day for the weekly count.");
   if (!orderApproval || !invoicePosting) back(locationId, "error", "Choose an option for each setting.");
@@ -113,7 +115,7 @@ export async function saveSettingsAction(formData: FormData) {
   let changed = false;
   try {
     changed = await asUser(user.id, (q) =>
-      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")), invoiceReminderDays: reminderDays, invoiceInboxEmail: inbox || null, toastRestaurantGuid: toastId || null }),
+      saveSiteSettings(q, locationId, { orderApproval: orderApproval!, invoicePosting: invoicePosting!, invoiceApprovalThreshold: threshold, priceJumpPct: jump, targetMarginPct: targetMargin, weeklyCountDay: day, brand: formData.get("brand") === "bao" ? "bao" : "bun", countUnits: cleanUnits(String(formData.get("countUnits") ?? "").split(",")), invoiceReminderDays: reminderDays, invoiceInboxEmail: inbox || null, toastRestaurantGuid: toastId || null }),
     );
   } catch (err) {
     back(locationId, "error", friendly(err));

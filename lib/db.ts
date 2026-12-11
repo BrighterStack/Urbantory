@@ -186,6 +186,8 @@ export type SiteSettings = {
   invoiceApprovalThreshold: number | null;
   /** Flag a price that moves more than this %. Empty means the default (10%). */
   priceJumpPct: number | null;
+  /** What a dish should keep after its plate cost, as % of the menu price. Empty means no target. Left out when saving means leave as is. */
+  targetMarginPct?: number | null;
   /** Day of the weekly full count: 0 = Sunday ... 6 = Saturday. Empty means none. */
   weeklyCountDay: number | null;
   /** Which brand's colors the location wears. */
@@ -203,7 +205,7 @@ export type SiteSettings = {
 export async function getSiteSettings(q: Queryable, locationId: string): Promise<SiteSettings | null> {
   const res = await q.query(
     `select order_approval::text as "orderApproval", invoice_posting::text as "invoicePosting",
-            invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct",
+            invoice_approval_threshold::float8 as "invoiceApprovalThreshold", price_jump_pct::float8 as "priceJumpPct", target_margin_pct::float8 as "targetMarginPct",
             weekly_count_dow::int as "weeklyCountDay", brand, count_units as "countUnits",
             invoice_reminder_days::int as "invoiceReminderDays", invoice_inbox_email as "invoiceInboxEmail", toast_restaurant_guid as "toastRestaurantGuid"
      from location where id = $1`,
@@ -218,8 +220,9 @@ export async function saveSiteSettings(q: Queryable, locationId: string, s: Site
     `update location set order_approval = $2::public.order_approval_mode, invoice_posting = $3::public.invoice_posting_mode,
             invoice_approval_threshold = $4, price_jump_pct = $5, weekly_count_dow = $6, brand = $7, count_units = coalesce($8::text[], count_units),
             invoice_reminder_days = $9, invoice_inbox_email = $10,
-            toast_restaurant_guid = case when $11::boolean then $12::uuid else toast_restaurant_guid end where id = $1 returning id`,
-    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun", s.countUnits ?? null, s.invoiceReminderDays, s.invoiceInboxEmail?.trim().toLowerCase() || null, s.toastRestaurantGuid !== undefined, s.toastRestaurantGuid || null],
+            toast_restaurant_guid = case when $11::boolean then $12::uuid else toast_restaurant_guid end,
+            target_margin_pct = case when $13::boolean then $14::numeric else target_margin_pct end where id = $1 returning id`,
+    [locationId, s.orderApproval, s.invoicePosting, s.invoicePosting === "approve_above_amount" ? s.invoiceApprovalThreshold : null, s.priceJumpPct, s.weeklyCountDay, s.brand === "bao" ? "bao" : "bun", s.countUnits ?? null, s.invoiceReminderDays, s.invoiceInboxEmail?.trim().toLowerCase() || null, s.toastRestaurantGuid !== undefined, s.toastRestaurantGuid || null, s.targetMarginPct !== undefined, s.targetMarginPct ?? null],
   );
   return res.rows.length > 0;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costPercent, costPerBaseUnit, costRecipes, margin, type ItemCost } from "./cost";
+import { costPercent, costPerBaseUnit, belowTarget, costRecipes, margin, suggestedPrice, type ItemCost } from "./cost";
 
 const each = [{ unit: "each", factor: 1 }, { unit: "case", factor: 48 }];
 const lb = [{ unit: "lb", factor: 1 }];
@@ -94,5 +94,21 @@ describe("margin on a dish", () => {
     expect(margin(7, 6)).toEqual({ amount: -1, pct: -16.7 });
     expect(margin(1.5, null)).toBeNull();
     expect(margin(1.5, 0)).toBeNull();
+  });
+});
+
+describe("target margins", () => {
+  it("suggests the price that meets the target", () => {
+    expect(suggestedPrice(3, { type: "pct", value: 70 })).toBe(10);
+    expect(suggestedPrice(3, { type: "amount", value: 6.5 })).toBe(9.5);
+    expect(suggestedPrice(2.5, { type: "pct", value: 72 })).toBe(8.93);
+    expect(suggestedPrice(0, { type: "pct", value: 70 })).toBeNull();
+  });
+  it("flags a dish only when it keeps less than the target", () => {
+    expect(belowTarget(3, 10, { type: "pct", value: 70 })).toBe(false);
+    expect(belowTarget(3.2, 10, { type: "pct", value: 70 })).toBe(true);
+    expect(belowTarget(3, 10, { type: "amount", value: 7 })).toBe(false);
+    expect(belowTarget(3.5, 10, { type: "amount", value: 7 })).toBe(true);
+    expect(belowTarget(3, null, { type: "pct", value: 70 })).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { COST_GROUPS, UserError, isUuid, saveItem, saveSupplierItem, type CostGroup } from "@/lib/data";
 import type { Queryable } from "@/lib/db";
+import { syncMarginAlerts } from "@/lib/recipes/data";
 import type { InvoiceRead } from "./read";
 import {
   LINE_TYPES,
@@ -964,6 +965,7 @@ export const ALERT_TITLE: Record<string, string> = {
   receipt_missing_invoice: "Delivery with no invoice",
   missed_count: "Missed count",
   count_gap: "Count does not match",
+  margin_below_target: "Margin below target",
 };
 
 export type AlertRow = { id: string; type: string; payload: Record<string, unknown>; createdAt: string; resolved: boolean };
@@ -974,6 +976,7 @@ export type AlertRow = { id: string; type: string; payload: Record<string, unkno
  */
 export async function raiseDueAlerts(q: Queryable, locationId: string): Promise<void> {
   await q.query(`select app.raise_due_alerts($1)`, [locationId]);
+  await syncMarginAlerts(q, locationId);
 }
 
 export function listAlerts(q: Queryable, locationId: string): Promise<AlertRow[]> {

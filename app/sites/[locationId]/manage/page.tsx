@@ -191,6 +191,14 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                   <span className="text-xs font-normal opacity-70">Flag an invoice price that moves more than this. An item can have its own.</span>
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-medium">
+                  Target margin (%)
+                  <input name="targetMarginPct" type="number" inputMode="decimal" min="1" max="99" step="any" placeholder="none" defaultValue={settings.targetMarginPct ?? ""} className={inputClass} />
+                  <span className="text-xs font-normal opacity-70">
+                    What a dish should keep after its plate cost, as a share of the menu price. Used to suggest prices and to alert when a dish falls below it. A dish can have its
+                    own.
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium">
                   Chase a missing invoice after (days)
                   <input name="invoiceReminderDays" type="number" inputMode="numeric" min="1" max="30" step="1" required defaultValue={settings.invoiceReminderDays} className={inputClass} />
                   <span className="text-xs font-normal opacity-70">A delivery that was received but has no invoice after this many days raises an alert.</span>

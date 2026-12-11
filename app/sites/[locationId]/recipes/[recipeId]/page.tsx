@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
-import { listItemCosts, listRecipes } from "@/lib/recipes/data";
+import { getMargins, listItemCosts, listRecipes } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
 import { listToastMenu } from "@/lib/toast";
 import { addRecipeLineAction, linkToastAction, removeRecipeLineAction, saveRecipeAction } from "../actions";
@@ -11,10 +11,12 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
   const isNew = recipeId === "new";
   const { site, data } = await loadSite(locationId, async (q) => ({
     recipes: await listRecipes(q, locationId),
+    margins: await getMargins(q, locationId),
     items: await listItemCosts(q, locationId),
     toast: await listToastMenu(q, locationId),
   }));
   const r = isNew ? null : data.recipes.find((x) => x.id === recipeId);
+  const dish = r ? data.margins.dishes.find((d) => d.id === r.id) : null;
   if (!isNew && !r) notFound();
   const canEdit = can(site, "manager", "admin");
   const soldAs = r ? data.toast.find((t) => t.recipeId === r.id) ?? null : null;
@@ -39,6 +41,13 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
           {r.margin != null ? (
             <p className="text-sm">
               Margin <span className="font-semibold">{money(r.margin)}</span> ({r.marginPct}%) on the {money(r.menuPrice)} menu price
+            </p>
+          ) : null}
+          {dish?.target ? (
+            <p className={`text-sm ${dish.below ? "font-semibold text-red-700 dark:text-red-300" : ""}`}>
+              {dish.below ? "Below target. " : ""}Target {dish.target.type === "pct" ? `${dish.target.value}%` : money(dish.target.value)}
+              {dish.target.own ? "" : " (site)"}
+              {dish.suggestedPrice != null ? ` · price to meet it: ${money(dish.suggestedPrice)}` : ""}
             </p>
           ) : null}
           {!r.cost.complete ? (
@@ -195,6 +204,17 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
           <Field label="Menu price ($)" hint="For dishes. Used to show the margin.">
             <input name="menuPrice" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={r?.menuPrice ?? ""} className={inputClass} />
           </Field>
+          <div className="flex gap-2">
+            <Field label="Target margin" hint="For dishes. Leave empty to use the site's target.">
+              <input name="targetValue" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={r?.targetValue ?? ""} className={inputClass} />
+            </Field>
+            <Field label="Measured as">
+              <select name="targetType" defaultValue={r?.targetType ?? "pct"} className={inputClass}>
+                <option value="pct">% of the menu price</option>
+                <option value="amount">$ per dish</option>
+              </select>
+            </Field>
+          </div>
           {r ? (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="active" defaultChecked={r.active} className="size-5" /> In use

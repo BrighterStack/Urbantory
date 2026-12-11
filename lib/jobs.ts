@@ -1,5 +1,5 @@
 import { asServer, type Queryable } from "./db";
-import { ALERT_TITLE } from "./invoices/data";
+import { ALERT_TITLE, raiseDueAlerts } from "./invoices/data";
 import { getSetting } from "./settings";
 import { ToastError, liveToast, syncToastMenu, toastAccess, type ToastFetch } from "./toast";
 
@@ -10,7 +10,7 @@ import { ToastError, liveToast, syncToastMenu, toastAccess, type ToastFetch } fr
 /** Raises the clock-based alerts for every active site. Returns how many sites were checked. */
 export async function raiseAllDueAlerts(q: Queryable): Promise<number> {
   const sites = (await q.query(`select id from location where active and not is_demo`)).rows as { id: string }[];
-  for (const s of sites) await q.query(`select app.raise_due_alerts($1)`, [s.id]);
+  for (const s of sites) await raiseDueAlerts(q, s.id);
   return sites.length;
 }
 

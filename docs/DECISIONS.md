@@ -339,3 +339,7 @@ A week of Bun's real catalog and orders was replayed locally (`trial/`, data kep
 ## 2026-12-10 — Food cost is shown as margins; sales are not tracked
 
 Jack: "We don't care about sales" and "food costs will all be margins". Food cost is now margin per dish: menu price (from Toast's menu) less plate cost, in dollars and as a share of the price, with an average per location. The Food cost screen became Margins; the daily sales form and the food cost % of sales are gone from every screen, and the Toast daily sales import will not be built. The `sales_day` table and its functions are left in place unused (no data is dropped). The average is a plain average across dishes, since without sales there is nothing to weight it by.
+
+## 2026-12-10 — Margins are for pricing and for catching margin creep
+
+Jack: the point of food cost here is "help pricing items and ensuring there is no margin creep". So: a site has a target margin (% of the menu price) and a dish can have its own, as a percent or as dollars per dish. The Margins screen and the recipe show the price that would meet the target, list dishes below target first, and show how far the plate cost has moved in 30 days while the menu price stood still. A dish that falls below its target raises a "Margin below target" alert, once, which closes itself when the dish is back on target. No target is set by default: the numbers are Jack's to choose.

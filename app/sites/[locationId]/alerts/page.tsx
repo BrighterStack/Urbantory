@@ -28,6 +28,11 @@ function describe(a: AlertRow): string {
       return `${str("area_name") || "An area"} was not counted on ${str("day")}.`;
     case "below_par":
       return `${str("item_name") || "An item"}: ${str("on_hand")} on hand, minimum ${str("minimum")}.`;
+    case "margin_below_target": {
+      const t = p.target_type === "amount" ? `$${Number(p.target).toFixed(2)}` : `${str("target")}%`;
+      const fix = p.suggested_price != null ? ` A price of $${Number(p.suggested_price).toFixed(2)} would meet it.` : "";
+      return `Costs $${Number(p.cost).toFixed(2)} and sells for $${Number(p.menu_price).toFixed(2)}: margin $${Number(p.margin).toFixed(2)} (${str("margin_pct")}%), target ${t}.${fix}`;
+    }
     case "count_gap":
       return `${str("item_name") || "An item"}: counted ${str("counted")}, expected about ${str("expected")}.`;
     default:
@@ -47,6 +52,7 @@ const KIND: Record<string, { group: string; icon: IconName; tone: Tone }> = {
   invoice_held: { group: "Invoices and prices", icon: "invoices", tone: "warn" },
   receipt_missing_invoice: { group: "Invoices and prices", icon: "invoices", tone: "info" },
   price_jump: { group: "Invoices and prices", icon: "foodcost", tone: "warn" },
+  margin_below_target: { group: "Invoices and prices", icon: "foodcost", tone: "warn" },
 };
 const GROUPS = ["Deliveries", "Stock", "Invoices and prices", "Other"];
 const TONE: Record<Tone, string> = {
@@ -59,7 +65,7 @@ const TONE: Record<Tone, string> = {
 function subject(a: AlertRow): string {
   const p = a.payload;
   const str = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : "");
-  return str("supplier_name") || str("item_name") || str("area_name") || str("description") || "";
+  return str("supplier_name") || str("item_name") || str("recipe_name") || str("area_name") || str("description") || "";
 }
 
 /** For "below par": how full the item is against its minimum, 0 to 100. */
