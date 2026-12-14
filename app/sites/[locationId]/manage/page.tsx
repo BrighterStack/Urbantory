@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteShell, cardClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, type SiteRole } from "@/lib/db";
-import { grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction } from "./actions";
+import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, listWaitingPeople, type SiteRole } from "@/lib/db";
+import { grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction, waitingPersonAction } from "./actions";
 
 const ROLE_HELP: Record<string, string> = {
   counter: "counts stock",
@@ -32,10 +32,15 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
   const data = await asUser(user.id, async (q) => {
     const site = await getSite(q, locationId);
     if (!site) return null;
-    return { site, roles: site.isAdmin ? await listSiteRoles(q, locationId) : [], settings: site.isAdmin ? await getSiteSettings(q, locationId) : null };
+    return {
+      site,
+      roles: site.isAdmin ? await listSiteRoles(q, locationId) : [],
+      settings: site.isAdmin ? await getSiteSettings(q, locationId) : null,
+      waiting: site.isAdmin && !site.isDemo ? await listWaitingPeople(q, locationId) : [],
+    };
   });
   if (!data) notFound();
-  const { site, roles, settings } = data;
+  const { site, roles, settings, waiting } = data;
 
   const people = new Map<string, SiteRole[]>();
   for (const r of roles) {
@@ -129,6 +134,60 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
             </p>
           </section>
 
+          {waiting.length > 0 ? (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Signed in, waiting for access · {waiting.length}</h2>
+              <div className="sheet-wrap">
+                <table className="sheet min-w-[34rem]">
+                  <thead>
+                    <tr>
+                      <th>Person</th>
+                      <th>Signed in</th>
+                      <th>Role to give</th>
+                      <th className="w-40" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {waiting.map((w) => (
+                      <tr key={w.userId}>
+                        <td className="text break-all font-medium">{w.email}</td>
+                        <td className="text whitespace-nowrap text-muted">{new Date(w.lastSeen).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
+                        <td>
+                          <select form={`wait-${w.userId}`} name="role" defaultValue="counter" aria-label={`Role for ${w.email}`}>
+                            {ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="text">
+                          <form id={`wait-${w.userId}`} action={waitingPersonAction} className="flex items-center gap-3 whitespace-nowrap">
+                            <input type="hidden" name="locationId" value={site.locationId} />
+                            <input type="hidden" name="userId" value={w.userId} />
+                            <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
+                              Add
+                            </button>
+                            <button type="submit" name="hide" value="1" className="text-red-700 underline dark:text-red-400">
+                              Hide
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs opacity-70">
+                People who signed in with a confirmed email and have no access anywhere yet. Add gives them the role at this location straight away. Hide removes a stranger from the list. To add someone to a different location, use{" "}
+                <Link href="/corp/settings" className="underline">
+                  Company settings
+                </Link>
+                .
+              </p>
+            </section>
+          ) : null}
+
           <section className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Site settings</h2>
             {!site.isDemo ? (
@@ -146,12 +205,19 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                 Site name
                 <input name="siteName" required maxLength={120} defaultValue={site.name} className={inputClass} />
               </label>
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                Legal entity
-                <input name="entityName" required maxLength={120} defaultValue={site.entityName} className={inputClass} />
-              </label>
+              <p className="text-sm text-muted">
+                Company: <span className="font-medium text-foreground">{site.entityName}</span>
+                {site.isDemo ? null : (
+                  <>
+                    {" · "}
+                    <Link href="/corp/settings" className="underline">
+                      change it in Company settings
+                    </Link>
+                  </>
+                )}
+              </p>
               <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
-                Save names
+                Save name
               </button>
             </form>
             {settings ? (

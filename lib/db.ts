@@ -154,6 +154,43 @@ export async function grantRole(q: Queryable, locationId: string, email: string,
   );
 }
 
+export type WaitingPerson = { userId: string; email: string; firstSeen: string; lastSeen: string };
+
+/**
+ * Note that this signed-in person has no access yet, so admins can add them from a list. MUST run
+ * with the server's own database access, and only records an email BUN OS has confirmed, so the
+ * list never shows an address someone merely typed.
+ */
+export async function noteWaitingPerson(conn: Queryable, user: { id: string; email: string | null; emailConfirmed: boolean }): Promise<void> {
+  if (!user.email || !user.emailConfirmed || !UUID.test(user.id) || user.email.length > 254) return;
+  await conn.query(
+    `insert into waiting_person (user_id, email) values ($1, $2)
+     on conflict (user_id) do update set email = excluded.email, last_seen = now()`,
+    [user.id, user.email],
+  );
+}
+
+/** People who signed in and have no role anywhere yet. Empty unless the caller is an admin of this real location. */
+export async function listWaitingPeople(q: Queryable, locationId: string): Promise<WaitingPerson[]> {
+  const res = await q.query(
+    `select user_id as "userId", email, first_seen::text as "firstSeen", last_seen::text as "lastSeen" from app.list_waiting_people($1)`,
+    [locationId],
+  );
+  return res.rows as WaitingPerson[];
+}
+
+/** Give a waiting person a role here, live at once. False when they are no longer on the list. */
+export async function addWaitingPerson(q: Queryable, locationId: string, userId: string, role: Role): Promise<boolean> {
+  const res = await q.query("select app.add_waiting_person($1, $2, $3::public.app_role) as ok", [locationId, userId, role]);
+  return (res.rows[0] as { ok?: boolean } | undefined)?.ok === true;
+}
+
+/** Hide someone from the waiting list. */
+export async function dismissWaitingPerson(q: Queryable, locationId: string, userId: string): Promise<boolean> {
+  const res = await q.query("select app.dismiss_waiting_person($1, $2) as ok", [locationId, userId]);
+  return (res.rows[0] as { ok?: boolean } | undefined)?.ok === true;
+}
+
 /** Returns false when nothing was removed (no such row, or not allowed). */
 export async function revokeRole(q: Queryable, locationId: string, roleRowId: string): Promise<boolean> {
   const res = await q.query("delete from user_role where id = $1 and location_id = $2 returning id", [
@@ -168,13 +205,33 @@ export async function renameSite(
   q: Queryable,
   locationId: string,
   siteName: string,
-  entityName: string,
+  entityName?: string,
 ): Promise<boolean> {
   const site = await q.query("update location set name = $2 where id = $1 returning entity_id", [locationId, siteName]);
   if (site.rows.length === 0) return false;
   const entityId = (site.rows[0] as { entity_id: string }).entity_id;
-  await q.query("update entity set name = $2 where id = $1", [entityId, entityName]);
+  if (entityName !== undefined) await q.query("update entity set name = $2 where id = $1", [entityId, entityName]);
   return true;
+}
+
+export type AdminCompany = { id: string; name: string; locations: { id: string; name: string }[] };
+
+/** The companies and real locations this person is an admin of: what the group settings page works on. */
+export async function listAdminCompanies(q: Queryable): Promise<AdminCompany[]> {
+  const res = await q.query(
+    `select e.id, e.name, json_agg(json_build_object('id', l.id, 'name', l.name) order by l.name) as locations
+     from location l join entity e on e.id = l.entity_id
+     where l.active and not l.is_demo and app.has_role(l.id, '{admin}'::public.app_role[])
+     group by e.id, e.name order by e.name`,
+  );
+  return res.rows as AdminCompany[];
+}
+
+/** Rename a company. False when nothing changed (no such company, or not an admin of one of its locations). */
+export async function renameEntity(q: Queryable, entityId: string, name: string): Promise<boolean> {
+  if (!UUID.test(entityId)) return false;
+  const res = await q.query("update entity set name = $2 where id = $1 returning id", [entityId, name]);
+  return res.rows.length > 0;
 }
 
 export const ORDER_APPROVAL = ["none", "manager"] as const;

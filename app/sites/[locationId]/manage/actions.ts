@@ -5,7 +5,7 @@ import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
 import { cleanUnits } from "@/lib/data";
 import { isEmail } from "@/lib/email";
-import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, asUser, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
+import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, addWaitingPerson, asUser, dismissWaitingPerson, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
 
 // Every action: (1) the person must be signed in, (2) the input is checked, (3) the change runs
 // as that person, so the database itself refuses it unless they are an admin of this site.
@@ -47,6 +47,27 @@ export async function grantRoleAction(formData: FormData) {
   back(locationId, "ok", `${email} is now ${role}.`);
 }
 
+/** Add someone from the "signed in, waiting" list, or hide them from it. */
+export async function waitingPersonAction(formData: FormData) {
+  const user = await requireUser();
+  const locationId = siteId(formData);
+  const userId = String(formData.get("userId") ?? "");
+  if (!UUID.test(userId)) back(locationId, "error", "That person could not be found.");
+  const hide = formData.get("hide") === "1";
+  const role = String(formData.get("role") ?? "") as Role;
+  if (!hide && !ROLES.includes(role)) back(locationId, "error", "Choose a role.");
+
+  let done = false;
+  try {
+    done = await asUser(user.id, (q) => (hide ? dismissWaitingPerson(q, locationId, userId) : addWaitingPerson(q, locationId, userId, role)));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    back(locationId, "error", message.includes("Only an admin") ? "Only an admin of this site can do that." : friendly(err));
+  }
+  if (!done) back(locationId, "error", "That person is no longer on the list.");
+  back(locationId, "ok", hide ? "Removed from the list." : `Added as ${role}. They can open the app now.`);
+}
+
 export async function revokeRoleAction(formData: FormData) {
   const user = await requireUser();
   const locationId = siteId(formData);
@@ -67,19 +88,16 @@ export async function renameSiteAction(formData: FormData) {
   const user = await requireUser();
   const locationId = siteId(formData);
   const siteName = String(formData.get("siteName") ?? "").trim();
-  const entityName = String(formData.get("entityName") ?? "").trim();
-  if (!siteName || siteName.length > 120 || !entityName || entityName.length > 120) {
-    back(locationId, "error", "Names must be between 1 and 120 characters.");
-  }
+  if (!siteName || siteName.length > 120) back(locationId, "error", "The name must be between 1 and 120 characters.");
 
   let changed = false;
   try {
-    changed = await asUser(user.id, (q) => renameSite(q, locationId, siteName, entityName));
+    changed = await asUser(user.id, (q) => renameSite(q, locationId, siteName));
   } catch (err) {
     back(locationId, "error", friendly(err));
   }
   if (!changed) back(locationId, "error", "Only an admin of this site can do that.");
-  back(locationId, "ok", "Names saved.");
+  back(locationId, "ok", "Name saved.");
 }
 
 export async function saveSettingsAction(formData: FormData) {
