@@ -63,9 +63,9 @@ export default sitePage(async function RecipesPage({ params, searchParams }: Pag
         </Link>
       ) : null}
       {recipes.length === 0 ? <Empty>No recipes yet.</Empty> : null}
-      {dishes.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Dishes</h2> : null}
+      {dishes.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Menu items</h2> : null}
       {list(dishes)}
-      {subs.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Made in-house (sauces, prep)</h2> : null}
+      {subs.length > 0 ? <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Prep items (made in-house: sliced tomato, sauces)</h2> : null}
       {list(subs, true)}
     </SiteShell>
   );

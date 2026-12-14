@@ -29,7 +29,7 @@ export async function importCatalogAction(_prev: ImportState, form: FormData): P
   let text = pasted;
   let readText: string | undefined;
   if (file instanceof File && file.size > 0) {
-    const isPicture = READABLE_TYPES.some((t) => t === file.type) || /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
+    const isPicture = READABLE_TYPES.some((t) => t === file.type) || file.type.startsWith("image/") || /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(file.name);
     if (isPicture) {
       // A photo or PDF of a price list: read it, then show the rows so a person checks them. Never imported unseen.
       if (file.size > MAX_READABLE_BYTES) return { error: "That file is too big (9 MB at most)." };
@@ -37,7 +37,7 @@ export async function importCatalogAction(_prev: ImportState, form: FormData): P
       if (!site || !can(site, "buyer", "manager", "admin")) return { error: "Only a buyer, manager or admin can import the catalog." };
       const bytes = Buffer.from(await file.arrayBuffer());
       const type = readableType(file.type, bytes);
-      if (!type) return { error: "Upload a spreadsheet saved as CSV, a PDF, or a JPG or PNG photo." };
+      if (!type) return { error: "That file could not be used. Upload a spreadsheet saved as CSV, a PDF, or take a photo." };
       if (site.isDemo) return { error: "Reading photos and PDFs is switched off in demo mode. Paste the rows instead." };
       if (!catalogReaderConfigured()) return { error: "Reading photos and PDFs is not switched on yet. Save the list as CSV, or paste the rows." };
       if (!(await asUser(user.id, (q) => claimRead(q, locationId, "catalog")))) {

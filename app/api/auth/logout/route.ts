@@ -11,5 +11,5 @@ export async function POST(request: Request) {
   // "local" ends this app's session only; the person stays signed in to BUN OS on their other devices.
   if (supabase) await supabase.auth.signOut({ scope: "local" });
 
-  return NextResponse.redirect(new URL("/login", request.url), { status: 303 });
+  return new NextResponse(null, { status: 303, headers: { Location: "/login" } });
 }

@@ -52,7 +52,7 @@ export function readerConfigured(): boolean {
 /** Returns what was read, or null if the reader is not set up or could not read the file. */
 export async function readInvoice(bytes: Buffer, contentType: ReadableType): Promise<InvoiceRead | null> {
   if (!readerConfigured()) return null;
-  const client = new Anthropic();
+  const client = new Anthropic({ timeout: 150_000, maxRetries: 1 });
   const data = bytes.toString("base64");
   const file: Anthropic.ContentBlockParam =
     contentType === "application/pdf"

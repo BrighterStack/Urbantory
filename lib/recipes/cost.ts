@@ -125,3 +125,27 @@ export function belowTarget(cost: number, price: number | null, target: MarginTa
   if (!m) return false;
   return target.type === "amount" ? m.amount < target.value - 0.005 : m.pct < target.value - 0.05;
 }
+
+// Weights in oz and volumes in fl oz, so "1 lb in, 13 oz out" can be compared.
+const WEIGHT: Record<string, number> = { oz: 1, ounce: 1, ounces: 1, lb: 16, lbs: 16, pound: 16, pounds: 16, g: 0.035274, gram: 0.035274, grams: 0.035274, kg: 35.274 };
+const VOLUME: Record<string, number> = { "fl oz": 1, floz: 1, tsp: 1 / 6, tbsp: 0.5, cup: 8, cups: 8, pt: 16, pint: 16, qt: 32, quart: 32, gal: 128, gallon: 128, ml: 0.033814, l: 33.814, liter: 33.814, litre: 33.814 };
+
+/**
+ * For a prep item (tomato slices cut from whole tomatoes): how much goes in, how much comes out,
+ * and the share lost to trim. Only when everything is a weight, or everything is a volume, so the
+ * two can be compared. Null otherwise (a sauce measured in portions, say).
+ */
+export function yieldLoss(recipe: { yieldQty: number; yieldUnit: string | null; lines: { qty: number; unit: string; wastePct?: number }[] }): { inQty: number; outQty: number; unit: string; lossPct: number } | null {
+  const unit = recipe.yieldUnit?.trim();
+  if (!unit || recipe.lines.length === 0 || !(recipe.yieldQty > 0)) return null;
+  const table = norm(unit) in WEIGHT ? WEIGHT : norm(unit) in VOLUME ? VOLUME : null;
+  if (!table) return null;
+  let inQty = 0;
+  for (const line of recipe.lines) {
+    const factor = table[norm(line.unit)];
+    if (!factor) return null;
+    inQty += (line.qty * (1 + (line.wastePct ?? 0) / 100) * factor) / table[norm(unit)];
+  }
+  if (!(inQty > 0) || recipe.yieldQty > inQty + 1e-9) return null;
+  return { inQty: round(inQty), outQty: recipe.yieldQty, unit, lossPct: Math.round(((inQty - recipe.yieldQty) / inQty) * 1000) / 10 };
+}

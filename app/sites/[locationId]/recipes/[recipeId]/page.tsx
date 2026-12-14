@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Empty, Field, SiteShell, buttonClass, cardClass, inputClass, money, qty, secondaryButtonClass, sitePage } from "@/components/ui";
 import { can } from "@/lib/db";
+import { yieldLoss } from "@/lib/recipes/cost";
 import { getMargins, listItemCosts, listRecipes } from "@/lib/recipes/data";
 import { loadSite } from "@/lib/site";
 import { listToastMenu } from "@/lib/toast";
@@ -35,6 +36,7 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
   const toastChoices = data.toast.filter((t) => t.active && (!t.recipeId || t.recipeId === r?.id));
   const base = `/sites/${site.locationId}/recipes`;
   const subs = data.recipes.filter((x) => x.isSubRecipe && x.active && x.id !== r?.id);
+  const loss = r?.isSubRecipe ? yieldLoss(r) : null;
 
   return (
     <SiteShell site={site} title={r?.name ?? "New recipe"} query={await searchParams} back={{ href: base, label: "Recipes" }}>
@@ -47,6 +49,12 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
           {r.isSubRecipe || r.yieldQty !== 1 ? (
             <p className="text-sm opacity-70">
               Whole batch: {money(r.cost.batchCost)} for {qty(r.yieldQty)} {r.yieldUnit ?? "portions"}
+            </p>
+          ) : null}
+          {loss ? (
+            <p className="text-sm">
+              {qty(loss.inQty)} {loss.unit} goes in, {qty(loss.outQty)} {loss.unit} comes out: <span className="font-semibold">{loss.lossPct}% lost</span> to trim. The cost per {loss.unit} already
+              includes it.
             </p>
           ) : null}
           {r.margin != null ? (
@@ -99,7 +107,7 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
                         {canEdit ? <input form={`line-${l.id}`} name="wastePct" type="number" inputMode="decimal" min="0" max="99" step="any" defaultValue={l.wastePct || ""} placeholder="0" aria-label={`Waste % for ${l.name}`} /> : <span className="text">{l.wastePct ? `${l.wastePct}%` : "—"}</span>}
                       </td>
                       <td className="text num">{lineCost(l) != null ? money(lineCost(l)) : "—"}</td>
-                      <td className="text text-muted">{l.subRecipeId ? "Made in-house" : "Item"}</td>
+                      <td className="text text-muted">{l.subRecipeId ? "Prep item" : "Item"}</td>
                       {canEdit ? (
                         <td className="text flex items-center gap-3">
                           <form id={`line-${l.id}`} action={updateRecipeLineAction}>
@@ -222,13 +230,13 @@ export default sitePage(async function RecipePage({ params, searchParams }: Page
           </Field>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="isSubRecipe" defaultChecked={r?.isSubRecipe} className="size-5" />
-            Made in-house and used in other recipes (a sauce, a prep)
+            Prep item: made in-house and used in other recipes (tomato slices cut from tomatoes, a sauce). Leave unticked for a menu item.
           </label>
           <div className="flex gap-2">
-            <Field label="Makes how many" hint="1 for a single dish.">
+            <Field label="Makes how many" hint="1 for a menu item. For a prep item, what you end up with: 13 if 1 lb of tomatoes gives 13 oz of slices.">
               <input name="yieldQty" type="number" inputMode="decimal" min="0" step="any" defaultValue={r?.yieldQty ?? 1} className={inputClass} />
             </Field>
-            <Field label="Measured in" hint="For in-house recipes: oz, portion…">
+            <Field label="Measured in" hint="For prep items: oz, portion…">
               <input name="yieldUnit" maxLength={20} defaultValue={r?.yieldUnit ?? ""} className={inputClass} />
             </Field>
           </div>

@@ -360,3 +360,11 @@ Jack: "If someone logs in, creates an account, they should show up in people so 
 - **Any location admin sees every waiting person**, since a newcomer has not said which location they belong to.
 - **Company settings page** (`/corp/settings`, in the All locations menu): new people (pick location and role), the company name, and a link to Connections for group admins. The location's Manage screen keeps only that location's settings and people; the company name is shown there read-only. Still to decide with Jack: whether any other per-location setting (price-alert %, target margin, count units) should become a company-wide default.
 - Google sign-in returning to BUN OS instead of this app is a BUN OS Supabase setting (this app's `/api/auth/callback` must be on its redirect allow-list), not a code fault here.
+
+## 2026-12-14 (later) — uploads, unordered deliveries, prep items
+
+- **Every upload takes a phone photo.** Invoice and price-list pickers accept PDF or any picture, so a phone offers its camera. Photos are made smaller (and HEIC turned into JPG) on the phone before sending. The server decides what a file is from its first bytes only, never from the type the phone claims.
+- **Upload and sign-out redirects are paths, not full addresses.** Behind the host's proxy the server does not reliably know its public address.
+- **Something not ordered can be received on an order's delivery.** The order's receiving sheet has a fold-out with the supplier's other products. Those lines are saved with no ordered amount, so they raise stock but never count as a shortage.
+- **Prep items.** A recipe is either a menu item or a prep item (tomato slices cut from tomatoes). When what goes in and what comes out are both weights (or both volumes) the recipe shows the share lost to trim. The cost per unit already includes it because cost = batch cost / yield.
+- Open (asked Jack): what "ordering or not" for certain vendors/items should mean; where the MarketMan scrape should go; how often vendor price-check emails go out.

@@ -17,8 +17,10 @@ export function looksLike(bytes: Buffer, type: ReadableType): boolean {
   return head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
 }
 
-/** The readable type of an upload, or null when it is not a PDF or photo we accept. */
-export function readableType(claimed: string, bytes: Buffer): ReadableType | null {
-  const type = READABLE_TYPES.find((t) => t === claimed);
-  return type && looksLike(bytes, type) ? type : null;
+/**
+ * The readable type of an upload, or null when it is not a PDF or photo we accept. Decided by the
+ * file's first bytes only: phones often send no type, or the wrong one, for a file that is fine.
+ */
+export function readableType(_claimed: string, bytes: Buffer): ReadableType | null {
+  return READABLE_TYPES.find((t) => looksLike(bytes, t)) ?? null;
 }

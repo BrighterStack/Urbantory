@@ -30,13 +30,17 @@ describe("a photographed price list", () => {
 });
 
 describe("upload type check", () => {
-  it("goes by the first bytes, not the name", () => {
+  it("goes by the first bytes, not the name or the type the phone claims", () => {
     const pdf = Buffer.from("%PDF-1.7 rest");
     const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(readableType("application/pdf", pdf)).toBe("application/pdf");
     expect(readableType("image/jpeg", jpg)).toBe("image/jpeg");
-    expect(readableType("image/jpeg", pdf)).toBeNull();
-    expect(readableType("text/csv", pdf)).toBeNull();
+    // Phones often send no type, or a wrong one, for a file that is fine.
+    expect(readableType("", pdf)).toBe("application/pdf");
+    expect(readableType("application/octet-stream", jpg)).toBe("image/jpeg");
+    expect(readableType("image/jpeg", pdf)).toBe("application/pdf");
+    expect(readableType("image/jpeg", Buffer.from("<html>not a picture"))).toBeNull();
+    expect(readableType("image/heic", Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]))).toBeNull();
     expect(looksLike(Buffer.from("<html>"), "image/png")).toBe(false);
   });
 });

@@ -450,6 +450,40 @@ describe("ordering", () => {
       expect(await as(ids.buyerA, (q) => listReceipts(q, ids.siteA))).toHaveLength(3);
     });
 
+    it("something that was not ordered can be received on an order's delivery", async () => {
+      const chickenOrder = await as(ids.buyerA, (q) =>
+        createOrder(q, ids.siteA, { supplierId, lines: [{ supplierItemId: chickenSupplierItemId, qty: 1 }] }),
+      );
+      const chicken = (await as(receiverA, (q) => getOrder(q, ids.siteA, chickenOrder.id)))!.lines[0];
+      const bunsBefore = (await as(ids.buyerA, (q) => listItems(q, ids.siteA))).find((i) => i.id === bunsId)!.onHand;
+      const alertsBefore = (await db.query(`select count(*)::int as n from alert where location_id = $1`, [ids.siteA])).rows[0] as { n: number };
+      const receiptId = await as(receiverA, (q) =>
+        submitReceipt(q, ids.siteA, {
+          supplierId,
+          orderId: chickenOrder.id,
+          userId: receiverA,
+          receiverName: "Sam",
+          lines: [
+            { supplierItemId: chickenSupplierItemId, orderLineId: chicken.id, qtyReceived: 1, weightLb: 40, temperatureF: 36 },
+            // Buns were not on this order, but two cases came on the truck.
+            { supplierItemId: bunsSupplierItemId, qtyReceived: 2 },
+          ],
+        }),
+      );
+      expect((await as(ids.buyerA, (q) => getOrder(q, ids.siteA, chickenOrder.id)))?.status).toBe("received");
+      const lines = await db.query<{ ordered: string | null; received: string; line: string | null }>(
+        `select qty_ordered as ordered, qty_received as received, purchase_order_line_id as line from receipt_line where receipt_id = $1 order by purchase_order_line_id nulls last`,
+        [receiptId],
+      );
+      expect(lines.rows.map((l) => [l.ordered == null ? null : Number(l.ordered), Number(l.received), l.line != null])).toEqual([
+        [1, 1, true],
+        [null, 2, false],
+      ]);
+      // Stock goes up for the extra too (2 cases of 48), and it does not count as a shortage.
+      expect((await as(ids.buyerA, (q) => listItems(q, ids.siteA))).find((i) => i.id === bunsId)!.onHand).toBe(bunsBefore + 96);
+      expect(((await db.query(`select count(*)::int as n from alert where location_id = $1`, [ids.siteA])).rows[0] as { n: number }).n).toBe(alertsBefore.n);
+    });
+
     it("a counter cannot receive deliveries", async () => {
       await expect(
         as(ids.counterA, (q) =>
@@ -483,7 +517,7 @@ describe("dashboard and access", () => {
     const summary = await as(ids.buyerA, (q) => getSiteSummary(q, ids.siteA));
     expect(summary).toMatchObject({ suppliers: 2, areas: 2, areasCountedToday: 1, openCredits: 1, deliveriesExpected: 0 });
     expect(summary.items).toBeGreaterThanOrEqual(3);
-    expect((await as(ids.buyerA, (q) => listOrders(q, ids.siteA))).length).toBe(3);
+    expect((await as(ids.buyerA, (q) => listOrders(q, ids.siteA))).length).toBe(4);
   });
 
   it("tells each person their own roles at the site", async () => {

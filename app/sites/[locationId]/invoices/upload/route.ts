@@ -15,8 +15,10 @@ export async function POST(
   { params }: { params: Promise<{ locationId: string }> },
 ) {
   const { locationId } = await params;
+  // A path, not a full address: behind the host's proxy this server does not reliably know its
+  // own public address, and the browser fills it in correctly.
   const back = (path: string) =>
-    NextResponse.redirect(new URL(path, request.url), { status: 303 });
+    new NextResponse(null, { status: 303, headers: { Location: path } });
   const list = `/sites/${locationId}/invoices`;
 
   if (!isSameOrigin(request.headers))
@@ -59,7 +61,7 @@ export async function POST(
     const type = readableType(file.type, bytes);
     if (!type)
       return back(
-        withNotice(list, "error", "Upload a PDF, or a JPG or PNG photo."),
+        withNotice(list, "error", "That file could not be used. Upload a PDF, or take a photo of the invoice."),
       );
     stored = { name: file.name, contentType: type, bytes };
     // Demo locations do not use the paid reader: the file is kept and the invoice is typed in.

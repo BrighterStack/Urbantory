@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { SiteShell, sitePage } from "@/components/ui";
-import { getOrder } from "@/lib/data";
+import { getOrder, getSupplierReceiveSheet } from "@/lib/data";
 import { loadSite } from "@/lib/site";
 import { ReceiveForm } from "../../receive-form";
 
@@ -9,8 +9,13 @@ export default sitePage(async function ReceiveOrderPage({
   searchParams,
 }: PageProps<"/sites/[locationId]/receive/order/[orderId]">) {
   const { locationId, orderId } = await params;
-  const { site, user, data: order } = await loadSite(locationId, (q) => getOrder(q, locationId, orderId));
-  if (!order) notFound();
+  const { site, user, data } = await loadSite(locationId, async (q) => {
+    const found = await getOrder(q, locationId, orderId);
+    return found ? { order: found, supplierSheet: await getSupplierReceiveSheet(q, locationId, found.supplierId) } : null;
+  });
+  if (!data) notFound();
+  const { order } = data;
+  const ordered = new Set(order.lines.map((l) => l.supplierItemId));
   const open = order.status === "approved" || order.status === "sent";
 
   return (
@@ -27,6 +32,7 @@ export default sitePage(async function ReceiveOrderPage({
           supplierId={order.supplierId}
           orderId={order.id}
           defaultReceiver={user.email?.split("@")[0] ?? ""}
+          extras={data.supplierSheet.filter((l) => !ordered.has(l.supplierItemId))}
           lines={order.lines.map((l) => ({
             supplierItemId: l.supplierItemId,
             orderLineId: l.id,

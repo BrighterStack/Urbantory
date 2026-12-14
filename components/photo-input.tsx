@@ -3,17 +3,19 @@
 import { useState } from "react";
 
 const MAX_SIDE = 1600;
+/** A page that will be read (an invoice, a price list) keeps more detail than a door photo. */
+const MAX_PAGE_SIDE = 2400;
 
-/** Make a phone photo small enough to send quickly on a weak signal. */
-async function shrink(file: File): Promise<File> {
+/** Make a phone photo small enough to send quickly on a weak signal. Also turns iPhone HEIC photos into JPG. */
+async function shrink(file: File, maxSide = MAX_SIDE): Promise<File> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", maxSide > MAX_SIDE ? 0.85 : 0.8));
   if (!blob) throw new Error("could not shrink");
   return new File([blob], "photo.jpg", { type: "image/jpeg" });
 }
@@ -44,4 +46,27 @@ export function PhotoInput({ name, label }: { name: string; label: string }) {
       {note ? <span className="font-normal text-green-700 dark:text-green-400">{note}</span> : null}
     </label>
   );
+}
+
+/** What a "PDF or photo" picker offers: on a phone this gives Take Photo, Photo Library and Files. */
+export const PAGE_ACCEPT = "application/pdf,image/*";
+
+/**
+ * For a file picker that takes a page to be read. If a photo was chosen it is made smaller (and
+ * turned into a JPG) before it is sent; PDFs and spreadsheets are left alone. Returns a short note.
+ */
+export async function preparePage(input: HTMLInputElement): Promise<string | null> {
+  const file = input.files?.[0];
+  if (!file) return null;
+  const isPhoto = file.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name);
+  if (!isPhoto) return file.name;
+  try {
+    const small = await shrink(file, MAX_PAGE_SIDE);
+    const swap = new DataTransfer();
+    swap.items.add(small);
+    input.files = swap.files;
+    return `Photo added (${Math.max(1, Math.round(small.size / 1024))} KB).`;
+  } catch {
+    return "Photo added.";
+  }
 }

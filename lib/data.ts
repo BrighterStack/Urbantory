@@ -1311,6 +1311,8 @@ export async function submitReceipt(
   }
 
   let expected: ReceiveSheetLine[];
+  // With an order: the supplier's other products, in case something came that was not ordered.
+  let extras: ReceiveSheetLine[] = [];
   if (input.orderId) {
     // One receiver at a time per order: a second submit waits here, then sees the order is closed.
     if (isUuid(input.orderId)) await q.query(`select pg_advisory_xact_lock(hashtext($1))`, [input.orderId]);
@@ -1329,6 +1331,8 @@ export async function submitReceipt(
       isCatchWeight: l.isCatchWeight,
       requiresTemperature: l.requiresTemperature,
     }));
+    const ordered = new Set(expected.map((l) => l.supplierItemId));
+    extras = (await getSupplierReceiveSheet(q, locationId, input.supplierId)).filter((l) => !ordered.has(l.supplierItemId));
   } else {
     expected = await getSupplierReceiveSheet(q, locationId, input.supplierId);
   }
@@ -1337,15 +1341,16 @@ export async function submitReceipt(
   const given = new Map(input.lines.map((l) => [keyOf(l), l]));
   const toSave: (ReceiveLineInput & { qtyOrdered: number | null; qty: number; refused: number | null })[] = [];
 
-  for (const exp of expected) {
+  for (const exp of [...expected, ...extras]) {
     const line = given.get(keyOf(exp));
     const problem = line?.problem && PROBLEMS.includes(line.problem) ? line.problem : null;
-    // With an order, every line is recorded and needs an amount (0 if none came): a blank is not
-    // taken to mean "all arrived". Without an order, only products delivered or flagged are recorded.
-    if (!input.orderId && !(line && ((line.qtyReceived ?? 0) > 0 || problem))) continue;
+    // An ordered line is always recorded and needs an amount (0 if none came): a blank is not
+    // taken to mean "all arrived". Anything not ordered is recorded only if it was delivered or flagged.
+    const wasOrdered = exp.orderLineId != null;
+    if (!wasOrdered && !(line && ((line.qtyReceived ?? 0) > 0 || problem))) continue;
     const refused = problem === "refused" ? (line?.qtyReceived ?? exp.qtyOrdered ?? null) : null;
     if (problem === "refused" && !(refused != null && refused > 0)) throw new UserError(`${exp.itemName}: enter how many were refused.`);
-    if (input.orderId && problem !== "refused" && line?.qtyReceived == null) {
+    if (wasOrdered && problem !== "refused" && line?.qtyReceived == null) {
       throw new UserError(`${exp.itemName}: enter how many arrived (0 if none came).`);
     }
     const qty = problem === "refused" ? 0 : (line?.qtyReceived ?? 0);

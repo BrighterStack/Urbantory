@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { READABLE_ACCEPT } from "@/lib/upload";
+import { InvoiceUpload } from "@/components/invoice-upload";
 import { Empty, SiteShell, buttonClass, cardClass, inputClass, money, secondaryButtonClass, sitePage } from "@/components/ui";
 import { listSuppliers } from "@/lib/data";
 import { can } from "@/lib/db";
@@ -46,18 +46,7 @@ export default sitePage(async function InvoicesPage({ params, searchParams }: Pa
         <p className="text-sm opacity-70">Only a buyer, manager or admin can see invoices.</p>
       ) : (
         <>
-          <form action={`${base}/upload`} method="post" encType="multipart/form-data" className={`${cardClass} flex flex-col gap-3`}>
-            <h2 className="font-semibold">Add an invoice</h2>
-            <p className="text-sm opacity-70">
-              {readerConfigured()
-                ? "Upload the supplier's PDF or a photo. It is read for you, then checked. Reading takes up to a minute."
-                : "Upload the supplier's PDF or a photo to keep with the invoice, then type in the lines. (Automatic reading is not switched on yet.)"}
-            </p>
-            <input type="file" name="file" accept={READABLE_ACCEPT} className={inputClass} />
-            <button type="submit" className={buttonClass}>
-              Add invoice
-            </button>
-          </form>
+          <InvoiceUpload action={`${base}/upload`} readerOn={readerConfigured()} classes={{ card: cardClass, input: inputClass, button: buttonClass, secondary: secondaryButtonClass }} />
 
           <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">
             {INVOICE_VIEWS.map((v) => (

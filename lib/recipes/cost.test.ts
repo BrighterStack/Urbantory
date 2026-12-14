@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costPercent, costPerBaseUnit, belowTarget, costRecipes, margin, suggestedPrice, type ItemCost } from "./cost";
+import { costPercent, costPerBaseUnit, belowTarget, costRecipes, margin, suggestedPrice, yieldLoss, type ItemCost } from "./cost";
 
 const each = [{ unit: "each", factor: 1 }, { unit: "case", factor: 48 }];
 const lb = [{ unit: "lb", factor: 1 }];
@@ -37,6 +37,15 @@ describe("plate cost", () => {
       items,
     );
     expect(costs.get("burger")).toEqual({ batchCost: 1.5, cost: 1.5, complete: true, missing: [] });
+  });
+
+  it("a prep item shows what is lost between what goes in and what comes out", () => {
+    // 1 lb of tomatoes gives 13 oz of slices.
+    expect(yieldLoss({ yieldQty: 13, yieldUnit: "oz", lines: [{ qty: 1, unit: "LB" }] })).toEqual({ inQty: 16, outQty: 13, unit: "oz", lossPct: 18.8 });
+    // Not comparable: a sauce measured in portions, or a weight against a volume.
+    expect(yieldLoss({ yieldQty: 10, yieldUnit: "portion", lines: [{ qty: 1, unit: "lb" }] })).toBeNull();
+    expect(yieldLoss({ yieldQty: 10, yieldUnit: "oz", lines: [{ qty: 1, unit: "qt" }] })).toBeNull();
+    expect(yieldLoss({ yieldQty: 10, yieldUnit: "oz", lines: [{ qty: 2, unit: "each" }] })).toBeNull();
   });
 
   it("a sub-recipe is costed per unit of its yield", () => {

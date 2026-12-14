@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { preparePage } from "@/components/photo-input";
 import { importCatalogAction, type ImportState } from "./actions";
 
 // Styles are repeated here because this part runs on the phone and must not pull in server code.
@@ -18,8 +19,8 @@ export function ImportForm({ locationId, template }: { locationId: string; templ
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="locationId" value={locationId} />
       <label className="flex flex-col gap-1 text-sm font-medium">
-        Spreadsheet (saved as CSV), or a photo or PDF of a price list
-        <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv,application/pdf,image/jpeg,image/png,image/webp" className={inputClass} />
+        Spreadsheet (saved as CSV), a PDF, or a photo of a price list (you can take one now)
+        <input name="file" type="file" accept=".csv,.tsv,.txt,text/csv,application/pdf,image/*" onChange={(e) => void preparePage(e.currentTarget)} className={inputClass} />
         <span className="text-xs font-normal opacity-70">A photo or PDF is read for you, then shown below so you can check and correct it before importing.</span>
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
