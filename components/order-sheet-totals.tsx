@@ -23,7 +23,8 @@ export function OrderSheetTotals({ products, suppliers }: { products: Record<str
       for (const input of form.querySelectorAll<HTMLInputElement>('input[name^="qty|"]')) {
         const packs = Number(input.value);
         const product = products[input.name.slice(4)];
-        if (!product || !Number.isFinite(packs) || packs <= 0) continue;
+        // A box that is switched off (item or supplier unticked) is not sent, so it is not counted.
+        if (input.disabled || !product || !Number.isFinite(packs) || packs <= 0) continue;
         next[product.supplierId] = (next[product.supplierId] ?? 0) + packs * (product.packCost ?? 0);
       }
       setTotals(next);

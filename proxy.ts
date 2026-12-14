@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
   }
 
   // /o/<long random token> is the order page a supplier opens from an order message. It shows that one order only.
-  if (signedIn || PUBLIC_PATHS.has(pathname) || /^\/o\/[0-9a-f-]{36}$/i.test(pathname)) return response;
+  // /p/<long random token> is a price check a supplier answers, in the same way.
+  if (signedIn || PUBLIC_PATHS.has(pathname) || /^\/[op]\/[0-9a-f-]{36}$/i.test(pathname)) return response;
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Not signed in." }, { status: 401 });

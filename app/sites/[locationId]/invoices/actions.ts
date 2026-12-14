@@ -12,7 +12,10 @@ import {
   setCreditStatus,
   addCredit,
   addProductFromLine,
+  attachInvoiceFile,
 } from "@/lib/invoices/data";
+import { UserError } from "@/lib/data";
+import { MAX_READABLE_BYTES, readableType } from "@/lib/upload";
 import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
 
 function where(form: FormData) {
@@ -122,4 +125,19 @@ export async function addProductFromLineAction(form: FormData) {
     }),
   );
   redirect(withNotice(path, "ok", `Added to the catalog. ${STATUS_MESSAGE[status ?? ""] ?? ""}`.trim()));
+}
+
+/** Keep the supplier's PDF, or a photo of the paper invoice, with an invoice that was typed in. */
+export async function attachInvoiceFileAction(form: FormData) {
+  const { locationId, invoiceId, path } = where(form);
+  const file = form.get("file");
+  await act(locationId, path, async (q) => {
+    if (!(file instanceof File) || file.size === 0) throw new UserError("Choose a PDF or a photo first.");
+    if (file.size > MAX_READABLE_BYTES) throw new UserError("That file is too big (9 MB at most).");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const contentType = readableType(file.type, bytes);
+    if (!contentType) throw new UserError("That file could not be used. Choose a PDF, or take a photo of the invoice.");
+    await attachInvoiceFile(q, locationId, invoiceId, { name: file.name, contentType, bytes });
+  });
+  redirect(withNotice(path, "ok", "Saved with the invoice."));
 }

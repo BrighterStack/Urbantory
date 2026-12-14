@@ -879,6 +879,19 @@ export async function getInvoice(q: Queryable, locationId: string, invoiceId: st
   };
 }
 
+/** Keep a PDF or photo with an invoice that has none yet (one that was typed in). It is stored, not read. */
+export async function attachInvoiceFile(q: Queryable, locationId: string, invoiceId: string, file: { name: string; contentType: string; bytes: Buffer }): Promise<void> {
+  if (!isUuid(invoiceId)) throw new UserError("Invoice not found.");
+  const res = await q.query(
+    `insert into invoice_file (invoice_id, location_id, file_name, content_type, bytes)
+     select i.id, i.location_id, $3, $4, $5 from invoice i
+     where i.id = $1 and i.location_id = $2 and not exists (select 1 from invoice_file f where f.invoice_id = i.id)
+     returning invoice_id`,
+    [invoiceId, locationId, file.name.slice(0, 200), file.contentType, file.bytes],
+  );
+  if (res.rows.length === 0) throw new UserError("This invoice already has its original.");
+}
+
 export async function getInvoiceFile(q: Queryable, locationId: string, invoiceId: string): Promise<{ contentType: string; bytes: Buffer; name: string | null } | null> {
   if (!isUuid(invoiceId)) return null;
   const f = (

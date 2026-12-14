@@ -1301,7 +1301,7 @@ export async function submitReceipt(
   if (photos.length > MAX_PHOTOS) throw new UserError(`That is too many photos (${MAX_PHOTOS} at most).`);
   for (const p of photos) {
     if (p.bytes.length > MAX_PHOTO_BYTES) throw new UserError("A photo is too big. Take it again at a lower quality.");
-    if (!isPhoto(p.bytes, p.contentType)) throw new UserError("Photos must be JPG or PNG pictures.");
+    if (!isPhoto(p.bytes, p.contentType)) throw new UserError("A photo could not be used. Take it again, or choose a JPG or PNG picture.");
   }
 
   const clientId = isUuid(input.clientId) ? input.clientId : null;

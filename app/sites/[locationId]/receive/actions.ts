@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { PHOTO_TYPES, PROBLEMS, isUuid, submitReceipt, type Problem, type ReceiptPhotoInput, type ReceiveLineInput } from "@/lib/data";
+import { PHOTO_TYPES, PROBLEMS, isPhoto, isUuid, submitReceipt, type Problem, type ReceiptPhotoInput, type ReceiveLineInput } from "@/lib/data";
 import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
 
 export async function submitReceiptAction(form: FormData) {
@@ -17,8 +17,9 @@ export async function submitReceiptAction(form: FormData) {
   const addPhoto = async (field: string, lineKey: string | null) => {
     const file = form.get(field);
     if (!(file instanceof File) || file.size === 0) return;
-    const contentType = PHOTO_TYPES.find((t) => t === file.type) ?? "";
-    photos.push({ lineKey, contentType, bytes: Buffer.from(await file.arrayBuffer()) });
+    // Go by what the file really is: phones do not always say, or say it wrong.
+    const bytes = Buffer.from(await file.arrayBuffer());
+    photos.push({ lineKey, contentType: PHOTO_TYPES.find((t) => isPhoto(bytes, t)) ?? "", bytes });
   };
   await addPhoto("paperwork", null);
   for (const [name, value] of form.entries()) {

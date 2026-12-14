@@ -1,5 +1,8 @@
 import { asServer, type Queryable } from "./db";
 import { ALERT_TITLE, raiseDueAlerts } from "./invoices/data";
+import { emailConfigured } from "./email";
+import { appOrigin } from "./order-message";
+import { sendDuePriceChecks } from "./price-check";
 import { getSetting } from "./settings";
 import { ToastError, liveToast, syncToastMenu, toastAccess, type ToastFetch } from "./toast";
 
@@ -79,7 +82,7 @@ export async function postToBunos(target: { url: string; key: string }, alert: O
 
 // ---- the jobs --------------------------------------------------------------------------
 
-export type JobName = "alerts" | "bunos" | "toast";
+export type JobName = "alerts" | "bunos" | "toast" | "prices";
 export type JobInfo = { name: JobName; title: string; schedule: string; what: string };
 
 export const JOBS: JobInfo[] = [
@@ -100,6 +103,12 @@ export const JOBS: JobInfo[] = [
     title: "Pull the menu from Toast",
     schedule: "Every hour",
     what: "Menu items, modifiers and prices for every location that has a Toast restaurant ID. Only downloads when Toast says the menu changed.",
+  },
+  {
+    name: "prices",
+    title: "Ask suppliers to confirm prices",
+    schedule: "Once a day",
+    what: "Emails each supplier whose price check is due (monthly unless changed under Manage or on the supplier). Waits until email sending is connected.",
   },
 ];
 export const isJobName = (name: string): name is JobName => JOBS.some((j) => j.name === name);
@@ -138,6 +147,17 @@ async function work(q: Queryable, job: JobName, byHand: boolean): Promise<string
     const access = await toastAccess();
     if (!access) return "Toast is not connected yet, so nothing was pulled.";
     return pullToastMenus(q, liveToast(access), byHand);
+  }
+  if (job === "prices") {
+    if (!byHand) {
+      const recent = (await q.query(`select 1 from job_run where job = 'prices' and ok and finished_at > now() - interval '20 hours' limit 1`)).rows.length > 0;
+      if (recent) return null;
+    }
+    if (!(await emailConfigured())) return "Email sending is not connected yet, so nothing was sent. Due price checks can be sent by hand from each supplier's page.";
+    const origin = appOrigin(new Headers());
+    if (!origin) return "This app's public address is not known, so no links could be made.";
+    const sent = await sendDuePriceChecks(q, origin);
+    return `Asked ${sent} supplier${sent === 1 ? "" : "s"} to confirm prices.`;
   }
   if (job === "alerts") {
     const before = ((await q.query(`select count(*)::int as n from alert`)).rows[0] as { n: number }).n;

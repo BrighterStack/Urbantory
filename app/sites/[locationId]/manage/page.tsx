@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { SiteShell, cardClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, listWaitingPeople, type SiteRole } from "@/lib/db";
-import { grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction, waitingPersonAction } from "./actions";
+import { priceCheckDefaultAction, grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction, waitingPersonAction } from "./actions";
+import { PRICE_CHECK_CHOICES } from "@/lib/price-check";
 
 const ROLE_HELP: Record<string, string> = {
   counter: "counts stock",
@@ -37,10 +38,11 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
       roles: site.isAdmin ? await listSiteRoles(q, locationId) : [],
       settings: site.isAdmin ? await getSiteSettings(q, locationId) : null,
       waiting: site.isAdmin && !site.isDemo ? await listWaitingPeople(q, locationId) : [],
+      priceCheckDays: ((await q.query(`select price_check_days::int as days from location where id = $1`, [locationId])).rows[0] as { days: number } | undefined)?.days ?? 30,
     };
   });
   if (!data) notFound();
-  const { site, roles, settings, waiting } = data;
+  const { site, roles, settings, waiting, priceCheckDays } = data;
 
   const people = new Map<string, SiteRole[]>();
   for (const r of roles) {
@@ -305,6 +307,28 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                 </label>
                 <button type="submit" className="rounded-xl bg-brand px-4 py-3 font-semibold text-brand-ink shadow-sm">
                   Save settings
+                </button>
+              </form>
+            ) : null}
+            {settings ? (
+              <form action={priceCheckDefaultAction} className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
+                <input type="hidden" name="locationId" value={site.locationId} />
+                <label className="flex min-w-56 flex-1 flex-col gap-1 text-sm font-medium">
+                  Ask suppliers to confirm prices
+                  <select name="days" defaultValue={priceCheckDays} className={inputClass}>
+                    {PRICE_CHECK_CHOICES.map((c) => (
+                      <option key={c.days} value={c.days}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-xs font-normal opacity-70">
+                    Each supplier gets a link where they press &quot;No changes&quot; or type new prices. A supplier can have its own rhythm, set on its page. Emails go out by themselves once
+                    email sending is connected; until then each supplier&apos;s page shows when one is due.
+                  </span>
+                </label>
+                <button type="submit" className="rounded-xl border border-line px-4 py-3 font-semibold">
+                  Save
                 </button>
               </form>
             ) : null}

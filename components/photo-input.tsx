@@ -20,7 +20,7 @@ async function shrink(file: File, maxSide = MAX_SIDE): Promise<File> {
   return new File([blob], "photo.jpg", { type: "image/jpeg" });
 }
 
-/** A "take a photo" button for a form. Opens the camera on a phone; the photo is sent with the form. */
+/** A photo picker for a form. On a phone it offers the camera or the photo library; on a computer, a file. */
 export function PhotoInput({ name, label }: { name: string; label: string }) {
   const [note, setNote] = useState<string | null>(null);
 
@@ -42,7 +42,7 @@ export function PhotoInput({ name, label }: { name: string; label: string }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium">
       {label}
-      <input name={name} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={onChange} className="text-sm font-normal" />
+      <input name={name} type="file" accept="image/*" onChange={onChange} className="text-sm font-normal" />
       {note ? <span className="font-normal text-green-700 dark:text-green-400">{note}</span> : null}
     </label>
   );
@@ -69,4 +69,26 @@ export async function preparePage(input: HTMLInputElement): Promise<string | nul
   } catch {
     return "Photo added.";
   }
+}
+
+/** A picker for a PDF or a photo of a page, for a form: camera, photo library or a file. Photos are made smaller before sending. */
+export function PageInput({ name, label, className }: { name: string; label: string; className?: string }) {
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <label className="flex flex-col gap-1 text-xs font-medium">
+      {label}
+      <input
+        name={name}
+        type="file"
+        required
+        accept={PAGE_ACCEPT}
+        onChange={async (e) => {
+          const input = e.currentTarget;
+          setNote(await preparePage(input));
+        }}
+        className={className ?? "text-sm font-normal"}
+      />
+      {note ? <span className="font-normal text-green-700 dark:text-green-400">{note}</span> : null}
+    </label>
+  );
 }

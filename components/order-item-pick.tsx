@@ -24,14 +24,28 @@ const money = (n: number | null) => (n == null ? "no price" : `$${n.toFixed(2)}`
  * that supplier's pack is and costs, when it arrives, how many packs, and what the line comes to.
  * The amount follows the chosen supplier's pack size until the person types their own.
  */
-export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit: string }) {
+export function OrderItemPick({
+  options,
+  unit,
+  included = true,
+  offSuppliers,
+}: {
+  options: VendorOption[];
+  unit: string;
+  /** False when the person unticked this item: it stays on the sheet but is left off the orders. */
+  included?: boolean;
+  /** Suppliers the person is not ordering from right now. */
+  offSuppliers?: ReadonlySet<string>;
+}) {
   const first = options.find((o) => o.usual) ?? options[0];
   const [chosen, setChosen] = useState(first.supplierItemId);
   const [packs, setPacks] = useState(first.packs ? String(first.packs) : "");
   const [typed, setTyped] = useState(false);
   const option = options.find((o) => o.supplierItemId === chosen) ?? first;
   const n = Number(packs);
-  const total = option.packCost != null && Number.isFinite(n) && n > 0 ? n * option.packCost : null;
+  const supplierOff = offSuppliers?.has(option.supplierName) ?? false;
+  const off = !included || supplierOff;
+  const total = !off && option.packCost != null && Number.isFinite(n) && n > 0 ? n * option.packCost : null;
 
   return (
     <>
@@ -58,6 +72,7 @@ export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit
             ))}
           </select>
         )}
+        {supplierOff ? <span className="block px-1.5 text-xs text-amber-700 dark:text-amber-400">Not ordering from them now</span> : null}
       </td>
       <td className="whitespace-nowrap px-2 text-muted">{option.pack || "—"}</td>
       <td className="whitespace-nowrap px-2 text-right tabular-nums">{money(option.packCost)}</td>
@@ -71,11 +86,12 @@ export function OrderItemPick({ options, unit }: { options: VendorOption[]; unit
           min="0"
           step="any"
           value={packs}
+          disabled={off}
           onChange={(e) => {
             setTyped(true);
             setPacks(e.target.value);
           }}
-          className="w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-right text-base font-semibold tabular-nums outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+          className="w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-right text-base font-semibold tabular-nums outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-40"
         />
       </td>
       <td className="whitespace-nowrap px-2 text-right font-semibold tabular-nums">{total != null ? money(total) : "—"}</td>

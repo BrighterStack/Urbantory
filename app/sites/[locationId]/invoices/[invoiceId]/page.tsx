@@ -5,7 +5,8 @@ import { can } from "@/lib/db";
 import { INVOICE_STATUS_LABEL, getInvoice, type InvoiceLineView } from "@/lib/invoices/data";
 import { LINE_TYPES } from "@/lib/invoices/rules";
 import { loadSite } from "@/lib/site";
-import { keepDuplicateAction, postInvoiceAction, rejectInvoiceAction, saveHeaderAction, saveLineAction, addProductFromLineAction } from "../actions";
+import { PageInput } from "@/components/photo-input";
+import { attachInvoiceFileAction, keepDuplicateAction, postInvoiceAction, rejectInvoiceAction, saveHeaderAction, saveLineAction, addProductFromLineAction } from "../actions";
 
 const THREE_WAY_LABEL: Record<string, string> = {
   ok: "Matches what was received",
@@ -49,6 +50,15 @@ export default sitePage(async function InvoicePage({ params, searchParams }: Pag
           </>
         ) : null}
       </p>
+      {!inv.hasFile ? (
+        <form action={attachInvoiceFileAction} className="flex flex-wrap items-end gap-3 rounded-xl border border-line p-3">
+          {hidden}
+          <PageInput name="file" label="Keep the original with this invoice: a PDF, or a photo from your phone or computer" />
+          <button type="submit" className={secondaryButtonClass}>
+            Save it
+          </button>
+        </form>
+      ) : null}
 
       {inv.holdReason && !locked ? (
         <p role="alert" className="rounded-lg bg-red-600/10 p-3 text-sm text-red-700 dark:text-red-300">

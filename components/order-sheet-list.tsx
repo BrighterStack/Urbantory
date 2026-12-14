@@ -28,6 +28,14 @@ const SHOWN_AT_ONCE = 40;
 export function OrderSheetList({ items }: { items: SheetItem[] }) {
   const [search, setSearch] = useState("");
   const [added, setAdded] = useState<string[]>([]);
+  // Being below par does not mean it gets ordered today: untick an item, or a whole supplier.
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [offSuppliers, setOffSuppliers] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (set: ReadonlySet<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  };
 
   const haystack = useMemo(
     () => items.map((i) => ({ id: i.itemId, text: `${i.itemName} ${i.options.map((o) => `${o.supplierName} ${o.pack}`).join(" ")}`.toLowerCase() })),
@@ -39,14 +47,39 @@ export function OrderSheetList({ items }: { items: SheetItem[] }) {
   const byId = useMemo(() => new Map(items.map((i) => [i.itemId, i])), [items]);
   const sheet = items.filter((i) => onSheet.has(i.itemId));
   const others = items.length - sheet.length;
+  const supplierNames = [...new Set(sheet.flatMap((i) => i.options.map((o) => o.supplierName)))].sort((a, b) => a.localeCompare(b));
+  const allTicked = sheet.every((i) => !skipped.has(i.itemId));
 
   return (
     <div className="flex flex-col gap-3">
+      {sheet.length > 0 && supplierNames.length > 1 ? (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-xs font-semibold uppercase tracking-wider text-muted">Suppliers to order from now</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {supplierNames.map((name) => (
+              <label key={name} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${offSuppliers.has(name) ? "border-line opacity-60" : "border-brand font-medium"}`}>
+                <input type="checkbox" checked={!offSuppliers.has(name)} onChange={() => setOffSuppliers((s) => toggle(s, name))} className="size-4" />
+                {name}
+              </label>
+            ))}
+          </div>
+          <span className="text-xs opacity-70">Untick a supplier to leave them out this time. Untick an item in the list to leave just that one out. Nothing unticked is ordered.</span>
+        </fieldset>
+      ) : null}
       {sheet.length > 0 ? (
         <div className="sheet-wrap">
-          <table className="sheet min-w-[58rem]">
+          <table className="sheet min-w-[60rem]">
             <thead>
               <tr>
+                <th className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Order every item"
+                    checked={allTicked}
+                    onChange={() => setSkipped(allTicked ? new Set(sheet.map((i) => i.itemId)) : new Set())}
+                    className="size-4"
+                  />
+                </th>
                 <th>Item</th>
                 <th className="text-right!">On hand</th>
                 <th className="text-right!">Par</th>
@@ -61,7 +94,10 @@ export function OrderSheetList({ items }: { items: SheetItem[] }) {
             </thead>
             <tbody>
               {sheet.map((i) => (
-                <tr key={i.itemId}>
+                <tr key={i.itemId} className={skipped.has(i.itemId) ? "opacity-50" : ""}>
+                  <td className="px-2! text-center">
+                    <input type="checkbox" aria-label={`Order ${i.itemName}`} checked={!skipped.has(i.itemId)} onChange={() => setSkipped((s) => toggle(s, i.itemId))} className="size-4" />
+                  </td>
                   <td className="min-w-56 px-2! py-1.5!">
                     <span className="block font-medium">{i.itemName}</span>
                     {i.note ? <span className={`block text-xs ${i.runsShort ? "font-semibold text-red-600 dark:text-red-400" : "text-muted"}`}>{i.note}</span> : null}
@@ -69,7 +105,7 @@ export function OrderSheetList({ items }: { items: SheetItem[] }) {
                   <td className="whitespace-nowrap px-2! text-right tabular-nums">{i.onHand}</td>
                   <td className="whitespace-nowrap px-2! text-right tabular-nums text-muted">{i.par}</td>
                   <td className="whitespace-nowrap px-2! text-right font-semibold tabular-nums">{i.need}</td>
-                  <OrderItemPick unit={i.unit} options={i.options} />
+                  <OrderItemPick unit={i.unit} options={i.options} included={!skipped.has(i.itemId)} offSuppliers={offSuppliers} />
                 </tr>
               ))}
             </tbody>

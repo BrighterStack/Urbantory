@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
-import { cleanUnits } from "@/lib/data";
+import { UserError, cleanUnits } from "@/lib/data";
+import { setPriceCheckDefault } from "@/lib/price-check";
 import { isEmail } from "@/lib/email";
 import { INVOICE_POSTING, ORDER_APPROVAL, ROLES, addWaitingPerson, asUser, dismissWaitingPerson, grantRole, renameSite, revokeRole, saveSiteSettings, type Role } from "@/lib/db";
 
@@ -98,6 +99,19 @@ export async function renameSiteAction(formData: FormData) {
   }
   if (!changed) back(locationId, "error", "Only an admin of this site can do that.");
   back(locationId, "ok", "Name saved.");
+}
+
+/** How often suppliers are asked to confirm their prices, unless a supplier has its own rhythm. */
+export async function priceCheckDefaultAction(formData: FormData) {
+  const user = await requireUser();
+  const locationId = siteId(formData);
+  const days = Number(String(formData.get("days") ?? ""));
+  try {
+    await asUser(user.id, (q) => setPriceCheckDefault(q, locationId, days));
+  } catch (err) {
+    back(locationId, "error", err instanceof UserError ? err.message : friendly(err));
+  }
+  back(locationId, "ok", "Saved.");
 }
 
 export async function saveSettingsAction(formData: FormData) {
