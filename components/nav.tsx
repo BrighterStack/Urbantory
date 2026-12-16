@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Icon, Mark, type IconName } from "./icons";
+import { SupportMenuItem } from "./support-chat";
 
 // The frame around every site screen: a top bar with the location switcher, a side menu on
 // wide screens and a thumb-reach tab bar on phones. Runs on the phone so the current screen
@@ -76,6 +77,7 @@ export function TopBar({ site, sites, alerts, alertsHref, demo }: { site: NavSit
                   <Icon name="items" className="h-5 w-5 text-muted" />
                   {demo ? "Leave demo mode" : "Demo mode"}
                 </Link>
+                <SupportMenuItem onOpen={() => setOpen(false)} />
                 <form action="/api/auth/logout" method="post">
                   <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                     <Icon name="signout" className="h-5 w-5 text-muted" />

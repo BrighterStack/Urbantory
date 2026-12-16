@@ -245,3 +245,23 @@ body {
     font-size: 1rem;
   }
 }
+
+/* Support chat (components/support-chat.tsx). On phones it opens from the account menu, so its
+   button never covers the count and receive buttons; on wider screens it sits above the Save row. */
+.bsportal-launcher {
+  bottom: 76px !important;
+}
+html:not([data-support="on"]) .bsportal-launcher {
+  display: none !important;
+}
+@media (max-width: 767px) {
+  .bsportal-launcher {
+    display: none !important;
+  }
+}
+.support-item {
+  display: none;
+}
+html[data-support-ready] .support-item {
+  display: flex;
+}

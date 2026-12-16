@@ -5,7 +5,7 @@ import { createBunosClient } from "./bunos";
 import { localTestUserId } from "./rules";
 
 /** emailConfirmed: BUN OS has proof this email belongs to this person (they clicked a link, or signed in with Google). */
-export type CurrentUser = { id: string; email: string | null; emailConfirmed: boolean };
+export type CurrentUser = { id: string; email: string | null; emailConfirmed: boolean; name?: string | null };
 
 /**
  * Who is signed in, checked with BUN OS on every request (never trusted from the cookie alone).
@@ -21,10 +21,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
+  // Typed in by the person themselves: fine to show, never to decide anything with.
+  const name: unknown = data.user.user_metadata?.full_name ?? data.user.user_metadata?.name;
   return {
     id: data.user.id,
     email: data.user.email?.trim().toLowerCase() ?? null,
     emailConfirmed: !!data.user.email_confirmed_at,
+    name: typeof name === "string" ? name : null,
   };
 });
 

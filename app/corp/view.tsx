@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, Mark } from "@/components/icons";
+import { SupportMenuItem } from "@/components/support-chat";
 import { DemoBanner, money } from "@/components/ui";
 import type { CurrentUser } from "@/lib/auth/session";
 import type { CorpView as Corp } from "@/lib/corp";
@@ -91,6 +92,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                 {corp.demo ? "Leave demo mode" : "Demo mode"}
               </Link>
               <span className="truncate px-3 py-1 text-xs text-muted">{user.email ?? "Signed in"}</span>
+              <SupportMenuItem />
               <form action="/api/auth/logout" method="post">
                 <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                   <Icon name="signout" className="h-5 w-5 text-muted" />

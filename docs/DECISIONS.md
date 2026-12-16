@@ -391,3 +391,10 @@ Jack: "make an import wizard that allows the user to confirm the data, and enter
 - **One cutoff per supplier:** MarketMan has one per day; the earliest is taken.
 - **Never overwritten:** suppliers and items already in Urbantory are left as they are (shown as "already here"). New items still arrive "not reviewed".
 - **Stock numbers** from the file become opening counts only if ticked on the review step (off by default: they go stale within a day).
+
+## 2026-12-16 — BrighterStack support chat
+
+- The chat from portal.brighterstack.com is on every signed-in screen, never on the sign-in page or supplier links (`/o`, `/p`).
+- `/api/support-token` signs a one-hour pass (id, name, email) with `BRIGHTERSTACK_WIDGET_SECRET`, a Railway variable. Only for an email BUN OS has confirmed, because the portal lets people in by email domain. No secret, no chat.
+- The chat is told which screen the person is on, without the part after "?".
+- On phones it opens from the account menu ("Support"), so the button does not cover Count and Receive.
