@@ -38,7 +38,7 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
       roles: site.isAdmin ? await listSiteRoles(q, locationId) : [],
       settings: site.isAdmin ? await getSiteSettings(q, locationId) : null,
       waiting: site.isAdmin && !site.isDemo ? await listWaitingPeople(q, locationId) : [],
-      priceCheckDays: ((await q.query(`select price_check_days::int as days from location where id = $1`, [locationId])).rows[0] as { days: number } | undefined)?.days ?? 30,
+      priceCheckDays: ((await q.query(`select price_check_days::int as days from location where id = $1`, [locationId])).rows[0] as { days: number } | undefined)?.days ?? 0,
     };
   });
   if (!data) notFound();
@@ -323,8 +323,8 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
                     ))}
                   </select>
                   <span className="text-xs font-normal opacity-70">
-                    Each supplier gets a link where they press &quot;No changes&quot; or type new prices. A supplier can have its own rhythm, set on its page. Emails go out by themselves once
-                    email sending is connected; until then each supplier&apos;s page shows when one is due.
+                    Each supplier gets a link where they press &quot;No changes&quot; or type new prices. &quot;Never&quot; means nothing is sent by itself; you can still send
+                    one from a supplier&apos;s page. Choosing a rhythm starts the emails within a day. A supplier can have its own rhythm, set on its page.
                   </span>
                 </label>
                 <button type="submit" className="rounded-xl border border-line px-4 py-3 font-semibold">

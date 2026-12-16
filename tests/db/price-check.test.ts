@@ -31,7 +31,15 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("price checks", () => {
-  it("is monthly unless the location or the supplier says otherwise", async () => {
+  it("emails nobody by itself until an admin turns it on", async () => {
+    expect(await as(ids.buyerA, (q) => getPriceCheckStatus(q, ids.siteA, ids.supplierA))).toMatchObject({ locationDays: 0, days: 0, pricedProducts: 1, due: false });
+    const sent: string[] = [];
+    expect(await sendDuePriceChecks(conn, "https://app.example", async (m) => { sent.push(String(m.to)); return "id"; })).toBe(0);
+    expect(sent).toEqual([]);
+    await db.query(`update location set price_check_days = 30 where id = $1`, [ids.siteA]);
+  });
+
+  it("follows the location's rhythm unless the supplier says otherwise", async () => {
     expect(effectiveDays(null, 30)).toBe(30);
     expect(effectiveDays(7, 30)).toBe(7);
     expect(effectiveDays(0, 30)).toBe(0);

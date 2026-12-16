@@ -413,3 +413,7 @@ For now the accountant uploads invoices by hand; suppliers' invoices are not com
 - Invoices has a "Waiting for invoice" tab: every received delivery with no invoice matched to it, longest wait first, with the order total and the supplier's phone and email. Red once past the location's "Chase a missing invoice after" days (Manage), the same number the alert uses.
 - "Maybe this one" points at an invoice from the same supplier, dated within 10 days, that is not tied to a delivery (it is only matched by itself when there is exactly one delivery it can belong to).
 - It only knows about deliveries received in Urbantory.
+
+## 2026-12-16 — Automatic price checks start switched off
+
+- `location.price_check_days` now defaults to 0 (never), and every real location was set to 0. Email sending had just been connected, so loading the catalog would have emailed every supplier within a day. An admin turns it on under Manage when the catalog is checked. Replaces the monthly default of 2026-12-14.
