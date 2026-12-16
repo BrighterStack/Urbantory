@@ -15,6 +15,7 @@ import {
   attachInvoiceFile,
 } from "@/lib/invoices/data";
 import { UserError } from "@/lib/data";
+import { clearUploads, removeUpload } from "@/lib/invoices/batch";
 import { MAX_READABLE_BYTES, readableType } from "@/lib/upload";
 import { act, num, siteIdFrom, text, withNotice } from "@/lib/site";
 
@@ -64,6 +65,14 @@ export async function saveLineAction(form: FormData) {
         }),
   );
   redirect(withNotice(path, "ok", STATUS_MESSAGE[status ?? ""] ?? "Saved."));
+}
+
+export async function clearUploadsAction(form: FormData) {
+  const locationId = siteIdFrom(form);
+  const path = `/sites/${locationId}/invoices`;
+  const id = text(form, "uploadId");
+  await act(locationId, path, (q) => (id ? removeUpload(q, locationId, id) : clearUploads(q, locationId)));
+  redirect(path);
 }
 
 export async function postInvoiceAction(form: FormData) {

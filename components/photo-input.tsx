@@ -51,6 +51,19 @@ export function PhotoInput({ name, label }: { name: string; label: string }) {
 /** What a "PDF or photo" picker offers: on a phone this gives Take Photo, Photo Library and Files. */
 export const PAGE_ACCEPT = "application/pdf,image/*";
 
+const isPhotoFile = (file: File) => file.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name);
+
+/** One page of a batch, ready to send: a photo is made smaller (and a JPG) but keeps its name; anything else is left alone. */
+export async function shrinkPage(file: File): Promise<File> {
+  if (!isPhotoFile(file)) return file;
+  try {
+    const small = await shrink(file, MAX_PAGE_SIDE);
+    return new File([small], `${file.name.replace(/\.[^.]+$/, "") || "photo"}.jpg`, { type: small.type });
+  } catch {
+    return file;
+  }
+}
+
 /**
  * For a file picker that takes a page to be read. If a photo was chosen it is made smaller (and
  * turned into a JPG) before it is sent; PDFs and spreadsheets are left alone. Returns a short note.
@@ -58,8 +71,7 @@ export const PAGE_ACCEPT = "application/pdf,image/*";
 export async function preparePage(input: HTMLInputElement): Promise<string | null> {
   const file = input.files?.[0];
   if (!file) return null;
-  const isPhoto = file.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(file.name);
-  if (!isPhoto) return file.name;
+  if (!isPhotoFile(file)) return file.name;
   try {
     const small = await shrink(file, MAX_PAGE_SIDE);
     const swap = new DataTransfer();

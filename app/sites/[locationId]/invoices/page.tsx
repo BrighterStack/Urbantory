@@ -1,13 +1,85 @@
 import Link from "next/link";
-import { InvoiceUpload } from "@/components/invoice-upload";
+import { InvoiceUpload, RefreshWhile } from "@/components/invoice-upload";
 import { Empty, SiteShell, buttonClass, cardClass, inputClass, money, secondaryButtonClass, sitePage } from "@/components/ui";
 import { listSuppliers } from "@/lib/data";
 import { can } from "@/lib/db";
 import { INVOICE_PAGE_SIZE, INVOICE_STATUS_LABEL, INVOICE_VIEWS, countInvoices, listInvoices, type InvoiceView } from "@/lib/invoices/data";
+import { MAX_BATCH, listUploads, type UploadRow } from "@/lib/invoices/batch";
 import { readerConfigured } from "@/lib/invoices/read";
 import { loadSite } from "@/lib/site";
+import { clearUploadsAction } from "./actions";
 
 const VIEW_LABEL: Record<InvoiceView, string> = { todo: "To do", posted: "Posted", set_aside: "Duplicates and rejected", all: "All" };
+
+/** The files of a batch: what is still being read, what is ready, and what could not be used. */
+function Uploads({ rows, base, locationId }: { rows: UploadRow[]; base: string; locationId: string }) {
+  if (rows.length === 0) return null;
+  const left = rows.filter((r) => r.status === "waiting" || r.status === "reading").length;
+  const label = { waiting: "Waiting", reading: "Reading…", done: "Added", failed: "Not added" };
+  return (
+    <section className="flex flex-col gap-2">
+      <RefreshWhile active={left > 0} />
+      <div className="flex items-center justify-between gap-3">
+        <p role="status" className="text-sm font-medium">
+          {left > 0 ? `Reading your invoices: ${rows.length - left} of ${rows.length} done. You can leave this page.` : `All ${rows.length} uploaded files are done.`}
+        </p>
+        {left < rows.length ? (
+          <form action={clearUploadsAction}>
+            <input type="hidden" name="locationId" value={locationId} />
+            <button type="submit" className={secondaryButtonClass}>
+              Clear finished
+            </button>
+          </form>
+        ) : null}
+      </div>
+      <div className="sheet-wrap max-h-80 overflow-y-auto">
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Invoice</th>
+              <th className="num">Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="text">
+                  <span className="block max-w-56 truncate">{r.fileName}</span>
+                </td>
+                <td className="text">
+                  {r.invoiceId ? (
+                    <Link href={`${base}/${r.invoiceId}`} className="font-medium hover:underline">
+                      {r.supplierName ?? "Unknown supplier"}
+                      {r.invoiceNumber ? ` · ${r.invoiceNumber}` : ""}
+                    </Link>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td className="text num">{r.total == null ? "—" : money(r.total)}</td>
+                <td className={`text ${r.status === "failed" ? "font-semibold text-red-600 dark:text-red-400" : ""}`}>
+                  {label[r.status]}
+                  {r.note ? <span className="block text-xs font-normal text-muted">{r.note}</span> : null}
+                  {r.status === "waiting" ? (
+                    <form action={clearUploadsAction}>
+                      <input type="hidden" name="locationId" value={locationId} />
+                      <input type="hidden" name="uploadId" value={r.id} />
+                      <button type="submit" className="text-xs underline">
+                        Don&apos;t add
+                      </button>
+                    </form>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 export default sitePage(async function InvoicesPage({ params, searchParams }: PageProps<"/sites/[locationId]/invoices">) {
   const { locationId } = await params;
@@ -24,7 +96,7 @@ export default sitePage(async function InvoicesPage({ params, searchParams }: Pa
   const filter = { search, view, supplierId, from, to, page };
   const { site, data } = await loadSite(locationId, async (q, s) =>
     can(s, "buyer", "manager", "admin")
-      ? { invoices: await listInvoices(q, locationId, filter), counts: await countInvoices(q, locationId, filter), suppliers: await listSuppliers(q, locationId) }
+      ? { invoices: await listInvoices(q, locationId, filter), counts: await countInvoices(q, locationId, filter), suppliers: await listSuppliers(q, locationId), uploads: await listUploads(q, locationId) }
       : null,
   );
   const invoices = data?.invoices ?? [];
@@ -46,7 +118,8 @@ export default sitePage(async function InvoicesPage({ params, searchParams }: Pa
         <p className="text-sm opacity-70">Only a buyer, manager or admin can see invoices.</p>
       ) : (
         <>
-          <InvoiceUpload action={`${base}/upload`} readerOn={readerConfigured()} classes={{ card: cardClass, input: inputClass, button: buttonClass, secondary: secondaryButtonClass }} />
+          <InvoiceUpload action={`${base}/upload`} batchAction={`${base}/batch`} maxBatch={MAX_BATCH} readerOn={readerConfigured()} classes={{ card: cardClass, input: inputClass, button: buttonClass, secondary: secondaryButtonClass }} />
+          <Uploads rows={data?.uploads ?? []} base={base} locationId={locationId} />
 
           <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">
             {INVOICE_VIEWS.map((v) => (

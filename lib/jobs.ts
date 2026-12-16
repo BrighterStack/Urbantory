@@ -1,3 +1,4 @@
+import { processUploads, tidyUploads } from "./invoices/batch";
 import { asServer, type Queryable } from "./db";
 import { ALERT_TITLE, raiseDueAlerts } from "./invoices/data";
 import { emailConfigured } from "./email";
@@ -218,9 +219,11 @@ export async function listJobs(q: Queryable): Promise<JobStatus[]> {
 
 /** One round of every job, started by the clock. */
 export async function runBackgroundRound(): Promise<void> {
+  void processUploads(); // invoices left over from a restart, or waiting for another try
   try {
     await asServer(async (q) => {
       for (const j of JOBS) await runJob(q, j.name);
+      await tidyUploads(q);
     });
   } catch (err) {
     console.error("Background round failed:", err instanceof Error ? err.message : "unknown");

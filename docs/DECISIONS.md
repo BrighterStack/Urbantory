@@ -398,3 +398,12 @@ Jack: "make an import wizard that allows the user to confirm the data, and enter
 - `/api/support-token` signs a one-hour pass (id, name, email) with `BRIGHTERSTACK_WIDGET_SECRET`, a Railway variable. Only for an email BUN OS has confirmed, because the portal lets people in by email domain. No secret, no chat.
 - The chat is told which screen the person is on, without the part after "?".
 - On phones it opens from the account menu ("Support"), so the button does not cover Count and Receive.
+
+## 2026-12-16 — Many invoices at once
+
+For now the accountant uploads invoices by hand; suppliers' invoices are not coming in by email yet (Jack).
+
+- **Add invoices takes up to 60 files.** One file works as before: it is read while you wait and opens. Several are sent one by one, kept in `invoice_upload`, and read by the server two at a time, so the page can be closed once they are sent.
+- **Nothing is lost:** a restart mid-read is picked up by the background round; a failed read is tried once more, then the file is kept as an invoice to type in. When the day's reading limit is reached the rest wait and go on by themselves.
+- **One file, one invoice:** the invoice and the "done" mark are saved together. The invoice is made as the person who uploaded it, so their role is checked again at that moment.
+- Files that are not invoices are listed as "Not added" with the reason.

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/auth/rules";
 import { getCurrentUser } from "@/lib/auth/session";
-import { isUuid } from "@/lib/data";
+import { UserError, isUuid } from "@/lib/data";
 import { asUser, can, getSite } from "@/lib/db";
+import { MAX_BATCH, processUploads, queueUpload } from "@/lib/invoices/batch";
 import { createInvoice } from "@/lib/invoices/data";
 import { readInvoice, readerConfigured } from "@/lib/invoices/read";
 import { MAX_READABLE_BYTES, readableType } from "@/lib/upload";
@@ -38,15 +39,40 @@ export async function POST(
       ),
     );
 
-  let file: File | null = null;
+  let files: File[] = [];
   try {
-    const value = (await request.formData()).get("file");
-    if (value instanceof File && value.size > 0) file = value;
+    files = (await request.formData()).getAll("file").filter((v): v is File => v instanceof File && v.size > 0);
   } catch {
     return back(
       withNotice(list, "error", "That upload could not be read. Try again."),
     );
   }
+
+  // Several files normally go to /batch, one by one. They all arrive here together when the page's
+  // script was not ready yet (a slow connection): keep every one of them, never just the first.
+  if (files.length > 1) {
+    if (files.length > MAX_BATCH) return back(withNotice(list, "error", `${MAX_BATCH} files at most in one go. None were added.`));
+    const refused: string[] = [];
+    for (const f of files) {
+      const bytes = f.size <= MAX_READABLE_BYTES ? Buffer.from(await f.arrayBuffer()) : null;
+      const contentType = bytes && readableType(f.type, bytes);
+      try {
+        if (!bytes || !contentType) throw new UserError("not usable");
+        await asUser(user.id, (q) => queueUpload(q, locationId, { name: f.name, contentType, bytes }));
+      } catch (err) {
+        if (!(err instanceof UserError)) console.error("Batch upload failed:", err instanceof Error ? err.message : "unknown");
+        refused.push(f.name.slice(0, 60));
+      }
+    }
+    after(processUploads);
+    const sent = files.length - refused.length;
+    return back(
+      refused.length
+        ? withNotice(list, "error", `${sent} of ${files.length} files added. Not added: ${refused.slice(0, 4).join(", ")}${refused.length > 4 ? ` and ${refused.length - 4} more` : ""}.`)
+        : withNotice(list, "ok", `${sent} invoices sent. They are read one after another; you can leave this page.`),
+    );
+  }
+  const file = files[0] ?? null;
 
   let stored: { name: string; contentType: string; bytes: Buffer } | null =
     null;
