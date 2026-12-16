@@ -399,6 +399,50 @@ export function listReceiptCandidates(
   );
 }
 
+export type AwaitedInvoice = {
+  receiptId: string;
+  supplierName: string;
+  supplierEmail: string | null;
+  supplierPhone: string | null;
+  receivedOn: string;
+  days: number;
+  /** Past the location's own number of days to wait (Manage). */
+  overdue: boolean;
+  receiverName: string | null;
+  orderId: string | null;
+  orderTotal: number | null;
+  /** An invoice from this supplier, dated near the delivery, that is not tied to any delivery: perhaps the missing one. */
+  maybe: { id: string; number: string | null } | null;
+};
+
+/** Every delivery that was received but has no invoice yet, longest wait first. */
+export function listAwaitedInvoices(q: Queryable, locationId: string): Promise<AwaitedInvoice[]> {
+  return rows<AwaitedInvoice>(
+    q,
+    `select r.id as "receiptId", sp.name as "supplierName", sp.email as "supplierEmail", sp.phone as "supplierPhone",
+            to_char(r.received_at at time zone l.timezone, 'Dy Mon FMDD') as "receivedOn",
+            ((now() at time zone l.timezone)::date - (r.received_at at time zone l.timezone)::date)::int as days,
+            r.received_at < now() - make_interval(days => l.invoice_reminder_days) as overdue,
+            r.receiver_name as "receiverName", po.id as "orderId",
+            (select sum(pl.qty_ordered * case when si.priced_by = 'weight' then coalesce(pl.unit_price, 0) * si.units_per_pack
+                                             else coalesce(pl.unit_price, 0) end)
+            from purchase_order_line pl join supplier_item si on si.id = pl.supplier_item_id
+            where pl.purchase_order_id = po.id)::float8 as "orderTotal",
+            (select json_build_object('id', i.id, 'number', i.invoice_number) from invoice i
+              where i.location_id = r.location_id and i.supplier_id = r.supplier_id and i.receipt_id is null and i.status not in ('duplicate', 'rejected')
+                and coalesce(i.invoice_date, i.created_at::date) between r.received_at::date - 10 and r.received_at::date + 10
+              order by abs(coalesce(i.invoice_date, i.created_at::date) - r.received_at::date), i.created_at limit 1) as maybe
+     from receipt r
+     join supplier sp on sp.id = r.supplier_id
+     join location l on l.id = r.location_id
+     left join purchase_order po on po.id = r.purchase_order_id
+     where r.location_id = $1 and r.status = 'submitted'
+       and not exists (select 1 from invoice i where i.receipt_id = r.id and i.status not in ('duplicate', 'rejected'))
+     order by r.received_at, r.id limit 300`,
+    [locationId],
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Fixing an invoice in review
 // ---------------------------------------------------------------------------

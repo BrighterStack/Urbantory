@@ -407,3 +407,9 @@ For now the accountant uploads invoices by hand; suppliers' invoices are not com
 - **Nothing is lost:** a restart mid-read is picked up by the background round; a failed read is tried once more, then the file is kept as an invoice to type in. When the day's reading limit is reached the rest wait and go on by themselves.
 - **One file, one invoice:** the invoice and the "done" mark are saved together. The invoice is made as the person who uploaded it, so their role is checked again at that moment.
 - Files that are not invoices are listed as "Not added" with the reason.
+
+## 2026-12-16 — Waiting for invoice
+
+- Invoices has a "Waiting for invoice" tab: every received delivery with no invoice matched to it, longest wait first, with the order total and the supplier's phone and email. Red once past the location's "Chase a missing invoice after" days (Manage), the same number the alert uses.
+- "Maybe this one" points at an invoice from the same supplier, dated within 10 days, that is not tied to a delivery (it is only matched by itself when there is exactly one delivery it can belong to).
+- It only knows about deliveries received in Urbantory.
