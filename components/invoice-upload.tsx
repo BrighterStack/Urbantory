@@ -59,7 +59,9 @@ export function InvoiceUpload({
         const body = new FormData();
         body.set("file", await shrinkPage(file));
         const res = await fetch(batchAction, { method: "POST", body });
-        if (!res.ok) failed.push({ name: file.name, why: ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Could not be sent." });
+        // Only the server's own "ok" counts. A signed-out person is sent to the sign-in page, which also answers "fine".
+        const answer = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (answer?.ok !== true) failed.push({ name: file.name, why: answer?.error ?? (res.redirected ? "You are signed out. Sign in and add it again." : "Could not be sent.") });
       } catch {
         failed.push({ name: file.name, why: "Could not be sent. Check the connection." });
       }
