@@ -182,7 +182,7 @@ export default sitePage(async function SupplierPage({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold">Price check</h2>
             <span className={`text-sm ${prices.due ? "font-semibold text-amber-700 dark:text-amber-400" : "text-muted"}`}>
-              {prices.days === 0 ? "Never asked" : prices.due ? "Due now" : rhythmLabel(prices.days).toLowerCase()}
+              {prices.days === 0 ? "Only when you ask" : prices.due ? "Due now" : rhythmLabel(prices.days).toLowerCase()}
             </span>
           </div>
           <p className="text-sm opacity-70">
