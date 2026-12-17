@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { normalizeEmail } from "@/lib/auth/rules";
 import { requireUser } from "@/lib/auth/session";
-import { ROLES, addWaitingPerson, asUser, dismissWaitingPerson, renameEntity, type Role } from "@/lib/db";
+import { ROLES, addWaitingPerson, asUser, dismissWaitingPerson, grantRole, renameEntity, revokeRole, type Role } from "@/lib/db";
 
 // Every action: the person must be signed in, the input is checked, and the change runs as that
 // person, so the database itself refuses it unless they are an admin of the location or company.
@@ -28,6 +29,47 @@ export async function renameCompanyAction(form: FormData) {
   back(changed ? "ok" : "error", changed ? "Company name saved." : NOT_ALLOWED);
 }
 
+function friendly(err: unknown): string {
+  const message = err instanceof Error ? err.message : "";
+  if (message.includes("at least one admin")) return "A location must keep at least one admin.";
+  if (message.includes("demo location")) return "People cannot be added or removed in a demo location.";
+  if (message.includes("row-level security") || message.includes("Only an admin")) return NOT_ALLOWED;
+  console.error("People change failed", message);
+  return "That didn't work. Please try again.";
+}
+
+/** Give someone a role at one location, by email. */
+export async function grantRoleAction(form: FormData) {
+  const user = await requireUser();
+  const locationId = String(form.get("locationId") ?? "");
+  const email = normalizeEmail(form.get("email"));
+  const role = String(form.get("role") ?? "") as Role;
+  if (!UUID.test(locationId)) back("error", "Choose a location.");
+  if (!email) return back("error", "Enter a valid email address.");
+  if (!ROLES.includes(role)) back("error", "Choose a role.");
+  try {
+    await asUser(user.id, (q) => grantRole(q, locationId, email, role));
+  } catch (err) {
+    back("error", friendly(err));
+  }
+  back("ok", `${email} is now ${role}.`);
+}
+
+/** Take one role at one location away. */
+export async function revokeRoleAction(form: FormData) {
+  const user = await requireUser();
+  const locationId = String(form.get("locationId") ?? "");
+  const roleRowId = String(form.get("roleRowId") ?? "");
+  if (!UUID.test(locationId) || !UUID.test(roleRowId)) back("error", "That role could not be found.");
+  let removed = false;
+  try {
+    removed = await asUser(user.id, (q) => revokeRole(q, locationId, roleRowId));
+  } catch (err) {
+    back("error", friendly(err));
+  }
+  back(removed ? "ok" : "error", removed ? "Role removed." : NOT_ALLOWED);
+}
+
 /** Add someone from the "signed in, waiting" list to a location, or hide them from the list. */
 export async function waitingPersonAction(form: FormData) {
   const user = await requireUser();
@@ -43,9 +85,7 @@ export async function waitingPersonAction(form: FormData) {
   try {
     done = await asUser(user.id, (q) => (hide ? dismissWaitingPerson(q, locationId, userId) : addWaitingPerson(q, locationId, userId, role)));
   } catch (err) {
-    const message = err instanceof Error ? err.message : "";
-    if (!message.includes("Only an admin")) console.error("Adding a waiting person failed", message);
-    back("error", message.includes("Only an admin") ? NOT_ALLOWED : "That didn't work. Please try again.");
+    back("error", friendly(err));
   }
   if (!done) back("error", "That person is no longer on the list.");
   back("ok", hide ? "Removed from the list." : `Added as ${role}. They can open the app now.`);

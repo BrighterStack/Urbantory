@@ -82,6 +82,22 @@ export async function claimRoles(
   }
 }
 
+/**
+ * Settle what this person can open, whichever screen they arrive on: pick up roles given to their
+ * email, and if they still have none at a real location, put them on the list admins see. Returns
+ * whether they can open any real location. MUST run with the server's own database access.
+ */
+export async function settleAccess(conn: Queryable, user: { id: string; email: string | null; emailConfirmed: boolean }): Promise<boolean> {
+  await claimRoles(conn, user);
+  const res = await conn.query(
+    `select 1 from user_role ur join location l on l.id = ur.location_id where ur.user_id = $1 and l.active and not l.is_demo limit 1`,
+    [user.id],
+  );
+  if (res.rows.length > 0) return true;
+  await noteWaitingPerson(conn, user);
+  return false;
+}
+
 export const ROLES = ["counter", "receiver", "buyer", "manager", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 

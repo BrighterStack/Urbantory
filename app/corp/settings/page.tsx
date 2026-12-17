@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Notice, cardClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
-import { ROLES, asUser, listAdminCompanies, listWaitingPeople, type Role } from "@/lib/db";
+import { ROLES, asServer, asUser, listAdminCompanies, listSiteRoles, listWaitingPeople, settleAccess, type Role } from "@/lib/db";
 import { isGroupAdmin } from "@/lib/settings";
-import { renameCompanyAction, waitingPersonAction } from "./actions";
+import { grantRoleAction, renameCompanyAction, revokeRoleAction, waitingPersonAction } from "./actions";
 
 // Settings for the whole company, kept apart from each location's own settings (Manage, inside a location).
 export const metadata = { title: "Company settings · Urbantory" };
@@ -28,10 +28,16 @@ const ROLE_HELP: Record<Role, string> = {
 
 async function Content({ searchParams }: Pick<PageProps<"/corp/settings">, "searchParams">) {
   const user = await requireUser();
-  const { companies, waiting, groupAdmin } = await asUser(user.id, async (q) => {
+  await asServer((q) => settleAccess(q, user));
+  const { companies, waiting, roles, groupAdmin } = await asUser(user.id, async (q) => {
     const companies = await listAdminCompanies(q);
     const first = companies[0]?.locations[0]?.id;
-    return { companies, waiting: first ? await listWaitingPeople(q, first) : [], groupAdmin: await isGroupAdmin(q) };
+    const roles = [];
+    for (const l of companies.flatMap((c) => c.locations)) {
+      for (const r of await listSiteRoles(q, l.id)) roles.push({ ...r, who: r.email ?? `Account ${r.userId?.slice(0, 8)}`, locationId: l.id, locationName: l.name });
+    }
+    roles.sort((a, b) => a.who.localeCompare(b.who)); // one person's roles together, across locations
+    return { companies, roles, waiting: first ? await listWaitingPeople(q, first) : [], groupAdmin: await isGroupAdmin(q) };
   });
   const locations = companies.flatMap((c) => c.locations);
 
@@ -46,6 +52,86 @@ async function Content({ searchParams }: Pick<PageProps<"/corp/settings">, "sear
         <p className="text-sm">Only an admin of a location can see and change company settings.</p>
       ) : (
         <>
+          <section className="flex flex-col gap-3">
+            <h2 className={h2}>People</h2>
+            <div className="sheet-wrap">
+              <table className="sheet min-w-[44rem]">
+                <thead>
+                  <tr>
+                    <th>Person</th>
+                    <th>Location</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th className="w-24" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {roles.map((r, i) => {
+                    const first = roles[i - 1]?.who !== r.who;
+                    return (
+                      <tr key={r.id}>
+                        <td className="text break-all font-medium">
+                          {first ? r.who : ""}
+                          {first && r.who === user.email ? <span className="font-normal text-muted"> (you)</span> : null}
+                        </td>
+                        <td className="text">{r.locationName}</td>
+                        <td className="text">
+                          <span className="capitalize">{r.role}</span>
+                          <span className="text-muted"> · {ROLE_HELP[r.role]}</span>
+                        </td>
+                        <td className="text whitespace-nowrap text-muted">{r.pending ? "Waiting for first sign-in" : "Active"}</td>
+                        <td className="text">
+                          <form action={revokeRoleAction}>
+                            <input type="hidden" name="locationId" value={r.locationId} />
+                            <input type="hidden" name="roleRowId" value={r.id} />
+                            <button type="submit" aria-label={`Remove ${r.who} as ${r.role} at ${r.locationName}`} className="text-red-700 underline dark:text-red-400">
+                              Remove
+                            </button>
+                          </form>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="new">
+                    <td>
+                      <input form="role-new" name="email" type="email" inputMode="email" autoComplete="off" required placeholder="Add someone: their email" aria-label="Their email" />
+                    </td>
+                    <td>
+                      <select form="role-new" name="locationId" required defaultValue={locations[0]?.id} aria-label="Location">
+                        {locations.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select form="role-new" name="role" required defaultValue="counter" aria-label="Role">
+                        {ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td />
+                    <td className="text">
+                      <form id="role-new" action={grantRoleAction}>
+                        <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
+                          Give role
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs opacity-70">
+              Use the email they sign in with. If they haven&apos;t signed in yet, the role starts the first time they do. Roles are per location: add a person once for each location
+              they work at.
+            </p>
+          </section>
+
           <section className="flex flex-col gap-3">
             <h2 className={h2}>New people · {waiting.length}</h2>
             {waiting.length === 0 ? (
@@ -104,7 +190,7 @@ async function Content({ searchParams }: Pick<PageProps<"/corp/settings">, "sear
             )}
             <p className="text-xs opacity-70">
               People who signed in with a confirmed email and have no access anywhere yet. Add gives the role at that location straight away; more roles or locations can be added
-              afterwards under Manage in each location. Hide removes a stranger from the list.
+              afterwards under People above. Hide removes a stranger from the list.
             </p>
           </section>
 
@@ -127,7 +213,7 @@ async function Content({ searchParams }: Pick<PageProps<"/corp/settings">, "sear
                       </Link>
                     </span>
                   ))}
-                  . Each location&apos;s own settings (approvals, invoice posting, targets, count day, people) are under Manage inside that location.
+                  . Each location&apos;s own settings (approvals, invoice posting, targets, count day) are under Manage inside that location.
                 </p>
                 <button type="submit" className={`${secondaryButtonClass} self-start`}>
                   Save company name

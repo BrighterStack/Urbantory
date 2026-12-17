@@ -82,7 +82,7 @@ export default sitePage(async function SiteHome({ params, searchParams }: PagePr
     { show: true, href: `${base}/items`, icon: "items", title: "Items", detail: plural(s.items, "item", "items") },
     { show: true, href: `${base}/suppliers`, icon: "suppliers", title: "Suppliers", detail: plural(s.suppliers, "supplier", "suppliers") },
     { show: true, href: `${base}/areas`, icon: "areas", title: "Storage areas", detail: plural(s.areas, "area", "areas") },
-    { show: site.isAdmin, href: `${base}/manage`, icon: "manage", title: "Manage", detail: "People and site settings" },
+    { show: site.isAdmin, href: `${base}/manage`, icon: "manage", title: "Manage", detail: "Settings for this location" },
   ];
   const more = others.filter((t) => t.show);
 

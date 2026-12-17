@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addWaitingPerson, dismissWaitingPerson, grantRole, listAdminCompanies, listRoles, listWaitingPeople, noteWaitingPerson, renameEntity, withUser, type Queryable } from "@/lib/db";
+import { addWaitingPerson, dismissWaitingPerson, grantRole, listAdminCompanies, listRoles, listWaitingPeople, noteWaitingPerson, renameEntity, settleAccess, withUser, type Queryable } from "@/lib/db";
 import { createTestDb, ids } from "./helpers";
 
 let db: PGlite;
@@ -76,5 +76,30 @@ describe("company settings", () => {
     expect(await withUser(conn, counterA, listAdminCompanies)).toEqual([]);
     expect(await withUser(conn, counterA, (q) => renameEntity(q, ids.entity, "Nope"))).toBe(false);
     expect(await withUser(conn, newcomer, (q) => renameEntity(q, ids.entity, "Nope"))).toBe(false);
+  });
+});
+
+describe("settling access when someone arrives on any screen", () => {
+  const linked = "00000000-0000-0000-0000-00000000b555";
+  const nobody = "00000000-0000-0000-0000-00000000b666";
+
+  it("an invited person gets their role even if they never pass the front door", async () => {
+    await withUser(conn, adminA, (q) => grantRole(q, ids.siteA, "linked@example.com", "admin"));
+    expect(await settleAccess(conn, { id: linked, email: "linked@example.com", emailConfirmed: true })).toBe(true);
+    expect((await withUser(conn, linked, listRoles)).map((r) => r.role)).toEqual(["admin"]);
+    expect(await emails(adminA)).not.toContain("linked@example.com");
+  });
+
+  it("an email that was never confirmed picks up nothing and is not listed", async () => {
+    await withUser(conn, adminA, (q) => grantRole(q, ids.siteA, "target@example.com", "admin"));
+    expect(await settleAccess(conn, { id: unproven, email: "target@example.com", emailConfirmed: false })).toBe(false);
+    expect(await withUser(conn, unproven, listRoles)).toEqual([]);
+    expect(await emails(adminA)).not.toContain("target@example.com");
+  });
+
+  it("someone nobody invited gets no access and shows up for admins", async () => {
+    expect(await settleAccess(conn, { id: nobody, email: "nobody@example.com", emailConfirmed: true })).toBe(false);
+    expect(await withUser(conn, nobody, listRoles)).toEqual([]);
+    expect(await emails(adminA)).toContain("nobody@example.com");
   });
 });

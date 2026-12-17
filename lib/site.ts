@@ -1,23 +1,32 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 import { UserError, isUuid } from "@/lib/data";
-import { asUser, getSite, type Queryable, type SiteInfo } from "@/lib/db";
+import { asServer, asUser, getSite, settleAccess, type Queryable, type SiteInfo } from "@/lib/db";
 
 // Helpers shared by every site screen and every form action.
 
 /**
  * For pages: the signed-in person, the site, and the page's own data, all read in one go as that
- * person. Shows "not found" if they do not belong to the site (the database hides it from them).
+ * person. If the site is hidden from them, first pick up any role waiting for their email: people
+ * often arrive on a link straight to a site, without passing the front door. Still nothing: someone
+ * with no access anywhere goes to the front door, which explains it; anyone else sees "not found".
  */
 export async function loadSite<T>(
   locationId: string,
   load: (q: Queryable, site: SiteInfo, user: CurrentUser) => Promise<T>,
 ): Promise<{ user: CurrentUser; site: SiteInfo; data: T }> {
   const user = await requireUser();
-  const result = await asUser(user.id, async (q) => {
-    const site = await getSite(q, locationId);
-    return site ? { site, data: await load(q, site, user) } : null;
-  });
+  const read = () =>
+    asUser(user.id, async (q) => {
+      const site = await getSite(q, locationId);
+      return site ? { site, data: await load(q, site, user) } : null;
+    });
+  let result = await read();
+  if (!result) {
+    const hasAccess = await asServer((q) => settleAccess(q, user));
+    if (!hasAccess) redirect("/");
+    result = await read();
+  }
   if (!result) notFound();
   return { user, ...result };
 }

@@ -74,7 +74,7 @@ export function CorpView({ user, corp }: { user: CurrentUser; corp: Corp }) {
                   <Icon name="manage" className="h-5 w-5 text-muted" />
                   <span className="flex flex-col leading-tight">
                     Company settings
-                    <span className="text-xs text-muted">Company name and new people</span>
+                    <span className="text-xs text-muted">People, roles and company name</span>
                   </span>
                 </Link>
               ) : null}

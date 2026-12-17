@@ -1,20 +1,10 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteShell, cardClass, inputClass, secondaryButtonClass } from "@/components/ui";
-import { requireUser } from "@/lib/auth/session";
-import { ROLES, asUser, getSite, getSiteSettings, listSiteRoles, listWaitingPeople, type SiteRole } from "@/lib/db";
-import { priceCheckDefaultAction, grantRoleAction, renameSiteAction, revokeRoleAction, saveSettingsAction, waitingPersonAction } from "./actions";
+import { getSiteSettings } from "@/lib/db";
+import { loadSite } from "@/lib/site";
+import { priceCheckDefaultAction, renameSiteAction, saveSettingsAction } from "./actions";
 import { PRICE_CHECK_CHOICES } from "@/lib/price-check";
-
-const ROLE_HELP: Record<string, string> = {
-  counter: "counts stock",
-  receiver: "checks in deliveries",
-  buyer: "orders, invoices, catalog",
-  manager: "approves, sees the change log",
-  admin: "everything, plus people and site settings",
-};
-
 
 // Who is signed in is different for every request, so the page body loads inside Suspense.
 export default function SitePage(props: PageProps<"/sites/[locationId]/manage">) {
@@ -26,29 +16,13 @@ export default function SitePage(props: PageProps<"/sites/[locationId]/manage">)
 }
 
 async function SiteContent({ params, searchParams }: PageProps<"/sites/[locationId]/manage">) {
-  const user = await requireUser();
   const { locationId } = await params;
   const query = await searchParams;
-
-  const data = await asUser(user.id, async (q) => {
-    const site = await getSite(q, locationId);
-    if (!site) return null;
-    return {
-      site,
-      roles: site.isAdmin ? await listSiteRoles(q, locationId) : [],
-      settings: site.isAdmin ? await getSiteSettings(q, locationId) : null,
-      waiting: site.isAdmin && !site.isDemo ? await listWaitingPeople(q, locationId) : [],
-      priceCheckDays: ((await q.query(`select price_check_days::int as days from location where id = $1`, [locationId])).rows[0] as { days: number } | undefined)?.days ?? 0,
-    };
-  });
-  if (!data) notFound();
-  const { site, roles, settings, waiting, priceCheckDays } = data;
-
-  const people = new Map<string, SiteRole[]>();
-  for (const r of roles) {
-    const key = r.email ?? `Account ${r.userId?.slice(0, 8)}`;
-    people.set(key, [...(people.get(key) ?? []), r]);
-  }
+  const { site, data } = await loadSite(locationId, async (q, site) => ({
+    settings: site.isAdmin ? await getSiteSettings(q, locationId) : null,
+    priceCheckDays: ((await q.query(`select price_check_days::int as days from location where id = $1`, [locationId])).rows[0] as { days: number } | undefined)?.days ?? 0,
+  }));
+  const { settings, priceCheckDays } = data;
 
   return (
     <SiteShell site={site} title="Manage" query={query}>
@@ -63,140 +37,16 @@ async function SiteContent({ params, searchParams }: PageProps<"/sites/[location
       ) : (
         <>
           <section className="flex flex-col gap-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">People</h2>
-            <div className="sheet-wrap">
-              <table className="sheet min-w-[34rem]">
-                <thead>
-                  <tr>
-                    <th>Person</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th className="w-24" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...people].flatMap(([who, theirRoles]) =>
-                    theirRoles.map((r, i) => (
-                      <tr key={r.id}>
-                        <td className="text break-all font-medium">
-                          {i === 0 ? who : ""}
-                          {i === 0 && who === user.email ? <span className="font-normal text-muted"> (you)</span> : null}
-                        </td>
-                        <td className="text">
-                          <span className="capitalize">{r.role}</span>
-                          <span className="text-muted"> · {ROLE_HELP[r.role]}</span>
-                        </td>
-                        <td className="text whitespace-nowrap text-muted">{r.pending ? "Waiting for first sign-in" : "Active"}</td>
-                        <td className="text">
-                          {site.isDemo ? null : (
-                            <form action={revokeRoleAction}>
-                              <input type="hidden" name="locationId" value={site.locationId} />
-                              <input type="hidden" name="roleRowId" value={r.id} />
-                              <button type="submit" className="text-red-700 underline dark:text-red-400">
-                                Remove
-                              </button>
-                            </form>
-                          )}
-                        </td>
-                      </tr>
-                    )),
-                  )}
-                  {site.isDemo ? null : (
-                    <tr className="new">
-                      <td>
-                        <input form="role-new" name="email" type="email" inputMode="email" autoComplete="off" required placeholder="Give someone a role: their email" aria-label="Their email" />
-                      </td>
-                      <td>
-                        <select form="role-new" name="role" required defaultValue="counter" aria-label="Role">
-                          {ROLES.map((role) => (
-                            <option key={role} value={role}>
-                              {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td />
-                      <td className="text">
-                        <form id="role-new" action={grantRoleAction}>
-                          <input type="hidden" name="locationId" value={site.locationId} />
-                          <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
-                            Give role
-                          </button>
-                        </form>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-xs opacity-70">
-              {site.isDemo
-                ? "This is a demo location. Everyone who opens demo mode gets every role here, and people cannot be added or removed."
-                : "Use the email they sign in with. If they haven't signed in yet, the role starts the first time they do."}
-            </p>
-          </section>
-
-          {waiting.length > 0 ? (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Signed in, waiting for access · {waiting.length}</h2>
-              <div className="sheet-wrap">
-                <table className="sheet min-w-[34rem]">
-                  <thead>
-                    <tr>
-                      <th>Person</th>
-                      <th>Signed in</th>
-                      <th>Role to give</th>
-                      <th className="w-40" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {waiting.map((w) => (
-                      <tr key={w.userId}>
-                        <td className="text break-all font-medium">{w.email}</td>
-                        <td className="text whitespace-nowrap text-muted">{new Date(w.lastSeen).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
-                        <td>
-                          <select form={`wait-${w.userId}`} name="role" defaultValue="counter" aria-label={`Role for ${w.email}`}>
-                            {ROLES.map((role) => (
-                              <option key={role} value={role}>
-                                {role.charAt(0).toUpperCase() + role.slice(1)} — {ROLE_HELP[role]}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="text">
-                          <form id={`wait-${w.userId}`} action={waitingPersonAction} className="flex items-center gap-3 whitespace-nowrap">
-                            <input type="hidden" name="locationId" value={site.locationId} />
-                            <input type="hidden" name="userId" value={w.userId} />
-                            <button type="submit" className={`${secondaryButtonClass} !py-1.5`}>
-                              Add
-                            </button>
-                            <button type="submit" name="hide" value="1" className="text-red-700 underline dark:text-red-400">
-                              Hide
-                            </button>
-                          </form>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="text-xs opacity-70">
-                People who signed in with a confirmed email and have no access anywhere yet. Add gives them the role at this location straight away. Hide removes a stranger from the list. To add someone to a different location, use{" "}
-                <Link href="/corp/settings" className="underline">
-                  Company settings
-                </Link>
-                .
-              </p>
-            </section>
-          ) : null}
-
-          <section className="flex flex-col gap-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Site settings</h2>
             {!site.isDemo ? (
               <p className="text-sm">
-                API keys (email, BUN OS) and scheduled jobs are for the whole group:{" "}
+                These settings are for this location only. People and roles are in{" "}
+                <Link href="/corp/settings" className="font-medium underline">
+                  Company settings
+                </Link>
+                ; API keys (email, BUN OS) and scheduled jobs are in{" "}
                 <Link href="/corp/connections" className="font-medium underline">
-                  open Connections
+                  Connections
                 </Link>
                 .
               </p>

@@ -417,3 +417,8 @@ For now the accountant uploads invoices by hand; suppliers' invoices are not com
 ## 2026-12-16 — Automatic price checks start switched off
 
 - `location.price_check_days` now defaults to 0 (never), and every real location was set to 0. Email sending had just been connected, so loading the catalog would have emailed every supplier within a day. An admin turns it on under Manage when the catalog is checked. Replaces the monthly default of 2026-12-14.
+
+## 2026-12-17 — People live in Company settings; access is picked up on any screen
+
+- People and roles for every location are managed in one list under Corp view → Company settings. Manage, inside a location, only has that location's own settings. Roles are still per location, and an admin only sees and changes people at locations they are an admin of.
+- A role given by email used to start only when the person opened the home page or Corp view, so someone who signed in through a direct link saw "page not found". Now every location screen picks it up first. Someone with no access anywhere is sent to the home page, which says so and puts them on the admins' list.

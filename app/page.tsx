@@ -2,17 +2,15 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Icon, Mark } from "@/components/icons";
 import { listRoles } from "@/lib/db";
-import { asServer, asUser, claimRoles, noteWaitingPerson } from "@/lib/db";
+import { asServer, asUser, settleAccess } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
 
 async function loadSiteIds(user: CurrentUser): Promise<string[] | null> {
   try {
-    // Pick up any roles an admin gave this person by email before they signed in.
-    await asServer((q) => claimRoles(q, user));
-    const sites = [...new Set((await asUser(user.id, listRoles)).filter((r) => !r.isDemo).map((r) => r.locationId))];
-    // No access yet: put them on the list admins see under People, so they can be added in one tap.
-    if (sites.length === 0) await asServer((q) => noteWaitingPerson(q, user)).catch(() => {});
-    return sites;
+    // Pick up any roles an admin gave this person by email before they signed in. With no access
+    // yet, this puts them on the list admins see under People, so they can be added in one tap.
+    await asServer((q) => settleAccess(q, user));
+    return [...new Set((await asUser(user.id, listRoles)).filter((r) => !r.isDemo).map((r) => r.locationId))];
   } catch (err) {
     console.error("Could not load sites", err instanceof Error ? err.message : err);
     return null;
